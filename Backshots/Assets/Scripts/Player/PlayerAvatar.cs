@@ -26,20 +26,26 @@ namespace Backrooms
         double Now => NetworkManager ? NetworkManager.ServerTime.Time : 0; public bool Away => Life is Life.Dead or Life.Escaped; public bool GhostActive => IsSpawned && Life == Life.Dead && GhostEnd.Value > Now; public float GhostLeft => Mathf.Max(0, (float)(GhostEnd.Value - Now)); public float GhostWait => Mathf.Max(0, (float)(GhostReady.Value - Now));
         public static PlayerAvatar ById(ulong id) { if (id != 0) foreach (var p in All) if (p.NetworkObjectId == id) return p; return null; }
 
+        /// <summary>Level 4: how much of the take is in the can, 0 to 100. FilmBreak is server only: after a scene nobody films this player for a while.</summary>
+        public readonly NetworkVariable<byte> Filmed = new(); [System.NonSerialized] public float film; float filmFree, sceneT; BodyRig.Pose scene; public bool FilmBreak => Time.time < filmFree; public bool InScene => Time.time < sceneT;
+        public void Break(float s) { filmFree = Time.time + s; film = 0; } public void KissScene(BodyRig.Pose p, float s) { scene = p; sceneT = Time.time + s; }
+
         public GameObject bodyPrefab;
         /// <summary>The lizard is low, fast and quiet, but takes more damage and tires sooner.</summary>
         public bool IsLizard => Skin.Value == 1; public float StandHeight => IsLizard ? .72f : 1.8f; public float TagHeight => IsLizard ? .95f : 2.08f; [System.NonSerialized] public GameObject held; public Vector3 BodyForward => Quaternion.Euler(0, bodyYaw, 0) * Vector3.forward;
         public Life Life => (Life)LifeVar.Value; public string PlayerName => NameVar.Value.Length > 0 ? NameVar.Value.ToString() : "Wanderer"; public new bool IsHost => OwnerClientId == NetworkManager.ServerClientId;
         public float ServerSpeed { get; private set; } public Vector3 Velocity { get; private set; } public Vector3 Eye => transform.position + Vector3.up * (IsLizard ? Life == Life.Downed ? .3f : Crouched.Value ? .36f : .5f : Life == Life.Downed ? .45f : Crouched.Value ? 1.02f : 1.66f);
         public Vector3 LookDir => transform.rotation * Quaternion.Euler(Pitch.Value, 0, 0) * Vector3.forward; public BodyRig Rig { get; private set; } public Light Lamp { get; private set; } public VoiceChat Voice { get; private set; } public PlayerController Control { get; private set; }
-        public bool LampOn => Flash.Value && Life == Life.Alive;
-        Vector3 lastPos; GameObject body; float hurtSound, bodyYaw; bool turning, bodyShown = true; Material lens;
+        /// <summary>Slot in the hand. The flashlight only shines while it is the selected item; Flash remembers its switch.</summary>
+        public readonly NetworkVariable<byte> Sel = new(0, Any, Own); public ItemType InHand => Sel.Value < Inventory.Size ? Inv.Value[Sel.Value] : ItemType.None;
+        public bool LampOn => Flash.Value && Life == Life.Alive && InHand == ItemType.Flashlight;
+        Vector3 lastPos; GameObject body; float hurtSound, bodyYaw; bool turning, bodyShown = true; Material heldLens, heldGlass; ItemType heldType;
 
         public static Color SlotColor(int s) => (s % 6) switch { 0 => new Color(.95f, .45f, .1f), 1 => new Color(.15f, .6f, .95f), 2 => new Color(.35f, .85f, .25f), 3 => new Color(.9f, .2f, .5f), 4 => new Color(.95f, .95f, .9f), _ => new Color(.6f, .35f, .95f) };
 
         public override void OnNetworkSpawn()
         {
-            All.Add(this); Voice = GetComponent<VoiceChat>(); if (IsServer) { int s = 0; while (All.Exists(p => p != this && p.Slot.Value == s)) s++; Slot.Value = (byte)s; }
+            All.Add(this); Voice = GetComponent<VoiceChat>(); if (IsServer) { int s = 0; while (All.Exists(p => p != this && p.Slot.Value == s)) s++; Slot.Value = (byte)s; GiveTorch(); }
             if (IsOwner) Skin.Value = (byte)(Prefs.Lizard ? 1 : 0); BuildBody(); lastPos = transform.position; if (IsOwner) { Local = this; NameVar.Value = Trim(Prefs.Name); Control = gameObject.AddComponent<PlayerController>(); Control.Init(this); if (LevelInstance.Current) EnterLevel(); }
             Skin.OnValueChanged += (_, _) => { BuildBody(); if (Control) Control.OnSkin(); }; Slot.OnValueChanged += (_, _) => Paint(); LifeVar.OnValueChanged += OnLife; Health.OnValueChanged += OnHealth; Flash.OnValueChanged += (_, on) => { if (!IsOwner) Sfx.Play(on ? "flashlight_on" : "flashlight_off", Eye, .5f, 9); };
         }
@@ -49,12 +55,12 @@ namespace Backrooms
         // ------------------------------------------------------------------ visuals
         void BuildBody()
         {
-            if (body) Destroy(body); if (Lamp) Destroy(Lamp.gameObject); lens = null; bodyShown = true; bodyYaw = transform.eulerAngles.y;
+            if (body) Destroy(body); if (Lamp) Destroy(Lamp.gameObject); bodyShown = true; bodyYaw = transform.eulerAngles.y;
             var lizard = IsLizard ? GameAssets.Prop("Lizard") : null; body = Instantiate(lizard ? lizard : bodyPrefab, transform); body.transform.localPosition = Vector3.zero; Rig = body.AddComponent<BodyRig>(); if (lizard) Rig.style = BodyRig.Style.Lizard; Rig.Bind(); Rig.Step += Step;
             var g = new GameObject("Lamp"); g.transform.SetParent(transform, false); Lamp = g.AddComponent<Light>(); SetupLamp(Lamp);
-            if (IsOwner) ShowBody(false); if (!lizard && !IsOwner) Rig.GiveTorch();
+            if (IsOwner) ShowBody(false);
             foreach (var r in body.GetComponentsInChildren<SkinnedMeshRenderer>()) r.updateWhenOffscreen = true; Paint();
-            if (lizard) foreach (var r in body.GetComponentsInChildren<Renderer>()) foreach (var m in r.materials) if (m.name.StartsWith("EmissiveWhite")) lens = m;
+            if (lizard) foreach (var r in body.GetComponentsInChildren<Renderer>()) foreach (var m in r.materials) if (m.name.StartsWith("EmissiveWhite")) m.SetColor("_EmissionColor", Color.black);   // the head lamp of the model stays off, the light comes from the item
         }
         /// <summary>The owner sees the own body only through the camera behind the lizard; otherwise it just casts a shadow.</summary>
         public void ShowBody(bool on) { if (!body || on == bodyShown) return; bodyShown = on; foreach (var r in body.GetComponentsInChildren<Renderer>()) r.shadowCastingMode = on ? ShadowCastingMode.On : ShadowCastingMode.ShadowsOnly; }
@@ -66,13 +72,18 @@ namespace Backrooms
         {
             foreach (var r in go.GetComponentsInChildren<Renderer>()) { var ms = r.materials; foreach (var m in ms) if (m.name.StartsWith("Suit_Accent")) m.SetColor("_BaseColor", SlotColor(slot)); r.materials = ms; }
         }
+        /// <summary>The lizard carries the selected item in its mouth. Seen through its own eyes there is nothing to show.</summary>
+        void Snout()
+        {
+            var t = IsLizard && Life == Life.Alive && !(IsOwner && !bodyShown) ? InHand : ItemType.None; if (t != heldType) { heldType = t; if (held) Destroy(held); held = t == ItemType.None ? null : Grip.Build(t, transform, false, out heldLens, out heldGlass).gameObject; } if (held && t == ItemType.Flashlight) Grip.Glow(heldLens, heldGlass, LampOn);
+        }
         void Paint() { if (body) PaintSuit(body, Slot.Value); if (Control) Control.Paint(Slot.Value); }
 
         void Step(float loud)
         {
             if (Life != Life.Alive) return; bool sneak = Crouched.Value; Sfx.Play(StepSound(transform.position), transform.position, (sneak ? .1f : Mathf.Lerp(.28f, .75f, loud)) * (IsOwner ? .7f : 1) * (IsLizard ? .4f : 1), sneak ? 5 : IsLizard ? 12 : 20, .1f); if (IsOwner && Control) Control.OnStep(loud);
         }
-        public static string StepSound(Vector3 p) { var L = LevelInstance.Current; if (!L) return "step_carpet"; return L.data.index switch { 2 => Mathf.PerlinNoise(p.x * .3f, p.z * .3f) > .6f ? "step_wet" : "step_concrete", 3 => Mathf.PerlinNoise(p.x * .4f, p.z * .4f) > .5f ? "step_wet" : "step_concrete", 4 => L.data.In(L.data.CellOf(p).x, L.data.CellOf(p).y) && L.data.theme[L.data.CellOf(p).x, L.data.CellOf(p).y] == 1 ? "step_metal" : "step_concrete", 5 => L.data.In(L.data.CellOf(p).x, L.data.CellOf(p).y) && L.data.theme[L.data.CellOf(p).x, L.data.CellOf(p).y] is 2 or 4 ? "step_concrete" : "step_carpet", _ => "step_carpet" }; }
+        public static string StepSound(Vector3 p) { var L = LevelInstance.Current; if (!L) return "step_carpet"; return L.data.index switch { 2 => Mathf.PerlinNoise(p.x * .3f, p.z * .3f) > .6f ? "step_wet" : "step_concrete", 3 => Mathf.PerlinNoise(p.x * .4f, p.z * .4f) > .5f ? "step_wet" : "step_concrete", 4 => L.data.In(L.data.CellOf(p).x, L.data.CellOf(p).y) && L.data.theme[L.data.CellOf(p).x, L.data.CellOf(p).y] == 1 ? "step_metal" : "step_concrete", 5 => L.data.In(L.data.CellOf(p).x, L.data.CellOf(p).y) && L.data.theme[L.data.CellOf(p).x, L.data.CellOf(p).y] == 0 ? "step_carpet" : "step_concrete", 6 => L.data.In(L.data.CellOf(p).x, L.data.CellOf(p).y) && L.data.theme[L.data.CellOf(p).x, L.data.CellOf(p).y] is 2 or 4 ? "step_concrete" : "step_carpet", _ => "step_carpet" }; }
 
         void OnLife(byte o, byte n)
         {
@@ -86,7 +97,7 @@ namespace Backrooms
         {
             float dt = Mathf.Max(Time.deltaTime, 1e-4f); var v = (transform.position - lastPos) / dt; lastPos = transform.position; if (v.sqrMagnitude > 400) v = Vector3.zero; Velocity = Vector3.Lerp(Velocity, v, 1 - Mathf.Exp(-dt * 12)); ServerSpeed = new Vector2(Velocity.x, Velocity.z).magnitude;
             bool vis = Life != Life.Escaped; if (body.activeSelf != vis) body.SetActive(vis); bool alive = Life == Life.Alive;
-            if (IsLizard) Turn(dt, alive); Rig.velocity = alive ? body.transform.InverseTransformDirection(Velocity) : Vector3.zero; Rig.crouch = alive && Crouched.Value ? 1 : 0; Rig.pitch = alive ? Pitch.Value : 0; Rig.light = LampOn && !IsOwner; Rig.torchOn = LampOn; Rig.collapse = Life is Life.Downed or Life.Dead ? 1 : 0; Rig.emote = alive ? (BodyRig.Pose)Emote.Value : BodyRig.Pose.None; Rig.talking = Voice && Voice.Level > .05f;
+            if (IsLizard) Turn(dt, alive); Rig.velocity = alive ? body.transform.InverseTransformDirection(Velocity) : Vector3.zero; Rig.crouch = alive && Crouched.Value ? 1 : 0; Rig.pitch = alive ? Pitch.Value : 0; if (!IsLizard && !IsOwner) Rig.Hold(alive ? InHand : ItemType.None); Snout(); Rig.torchOn = LampOn; Rig.collapse = Life is Life.Downed or Life.Dead ? 1 : 0; Rig.emote = !alive ? BodyRig.Pose.None : InScene ? scene : (BodyRig.Pose)Emote.Value; Rig.talking = Voice && Voice.Level > .05f;
             if (IsServer && Life == Life.Downed) Lying();
         }
 
@@ -106,12 +117,12 @@ namespace Backrooms
                 if (ServerSpeed > .5f) { bodyYaw = Mathf.LerpAngle(bodyYaw, Mathf.Atan2(Velocity.x, Velocity.z) * Mathf.Rad2Deg, 1 - Mathf.Exp(-dt * 9)); turning = false; }
                 else { float off = Mathf.Abs(Mathf.DeltaAngle(bodyYaw, look)); if (off > 115) turning = true; else if (off < 12) turning = false; if (turning) bodyYaw = Mathf.MoveTowardsAngle(bodyYaw, look, dt * 260); }
             }
-            var facing = Quaternion.Euler(0, bodyYaw, 0); body.transform.SetPositionAndRotation(transform.position + facing * Vector3.back * .35f, facing); Rig.lookYaw = alive ? Mathf.Clamp(Mathf.DeltaAngle(bodyYaw, look), -75, 75) : 0; Rig.turn = Mathf.Lerp(Rig.turn, Mathf.Clamp(Mathf.DeltaAngle(old, bodyYaw) / dt, -300, 300), 1 - Mathf.Exp(-dt * 8)); Rig.holding = held; if (lens) lens.SetColor("_EmissionColor", LampOn ? new Color(6, 5.8f, 5) : Color.black);
+            var facing = Quaternion.Euler(0, bodyYaw, 0); body.transform.SetPositionAndRotation(transform.position + facing * Vector3.back * .35f, facing); Rig.lookYaw = alive ? Mathf.Clamp(Mathf.DeltaAngle(bodyYaw, look), -75, 75) : 0; Rig.turn = Mathf.Lerp(Rig.turn, Mathf.Clamp(Mathf.DeltaAngle(old, bodyYaw) / dt, -300, 300), 1 - Mathf.Exp(-dt * 8)); Rig.holding = held;
         }
 
         void LateUpdate()
         {
-            if (held && IsLizard) { Rig.Snout(out var hp, out var hq); held.transform.SetPositionAndRotation(hp, hq * Quaternion.Euler(0, 0, 90)); held.transform.localScale = Vector3.one * .8f; var hr = held.GetComponentInChildren<Renderer>(); if (hr) held.transform.position += hp - hr.bounds.center; }
+            if (held && IsLizard) { Rig.Snout(out var hp, out var hq); held.transform.SetPositionAndRotation(hp, heldType == ItemType.Flashlight ? hq : hq * Quaternion.Euler(0, 0, 90)); held.transform.localScale = Vector3.one * .8f; var hr = held.GetComponentInChildren<Renderer>(); if (hr) held.transform.position += hp - hr.bounds.center; }
             if (IsOwner) { Lamp.enabled = false; return; } Lamp.enabled = LampOn; if (!LampOn) return;
             var q = Quaternion.LookRotation(LookDir); if (IsLizard) { Lamp.transform.SetPositionAndRotation(Rig.HeadT.position + q * new Vector3(0, .08f, .36f), q); return; } Lamp.transform.SetPositionAndRotation(Rig.TorchLens(out var lp) ? lp : Eye + q * Vector3.forward * .3f, q);
         }
@@ -125,7 +136,9 @@ namespace Backrooms
         public void Teleport(Vector3 p, float yaw) { var cc = GetComponent<CharacterController>(); bool was = cc.enabled; cc.enabled = false; GetComponent<NetworkTransform>().Teleport(p, Quaternion.Euler(0, yaw, 0), Vector3.one); transform.SetPositionAndRotation(p, Quaternion.Euler(0, yaw, 0)); lastPos = p; bodyYaw = yaw; cc.enabled = was; if (Control) Control.SetYaw(yaw); }
 
         // ------------------------------------------------------------------ server side
-        public void ServerReset(bool full) { GhostEnd.Value = GhostReady.Value = 0; GhostTarget.Value = 0; Health.Value = full || Life != Life.Alive ? 100 : Mathf.Max(Health.Value, 60); LifeVar.Value = (byte)Life.Alive; Bleed.Value = 0; ReviveProg.Value = 0; shield = 0; var inv = Inv.Value; for (int i = 0; i < Inventory.Size; i++) if (full || inv[i] is ItemType.Fuse or ItemType.Soul) inv[i] = ItemType.None; Inv.Value = inv; }
+        /// <summary>Everybody starts with a flashlight and gets a new one on the next level if the old one was left behind.</summary>
+        void GiveTorch() { if (!HasItem(ItemType.Flashlight)) ServerGive(ItemType.Flashlight); }
+        public void ServerReset(bool full) { GhostEnd.Value = GhostReady.Value = 0; GhostTarget.Value = 0; Health.Value = full || Life != Life.Alive ? 100 : Mathf.Max(Health.Value, 60); LifeVar.Value = (byte)Life.Alive; Bleed.Value = 0; ReviveProg.Value = 0; shield = 0; Filmed.Value = 0; film = filmFree = 0; var inv = Inv.Value; for (int i = 0; i < Inventory.Size; i++) if (full || inv[i] is ItemType.Fuse or ItemType.Soul) inv[i] = ItemType.None; Inv.Value = inv; GiveTorch(); }
         public bool ServerGive(ItemType t) { var i = Inv.Value; int s = i.Find(ItemType.None); if (s < 0) return false; i[s] = t; Inv.Value = i; return true; }
         public bool ServerTake(ItemType t) { var i = Inv.Value; int s = i.Find(t); if (s < 0) return false; i[s] = ItemType.None; Inv.Value = i; return true; }
         public void ServerDamage(float amount, string cause, NetworkObject by = null)
@@ -141,7 +154,7 @@ namespace Backrooms
         [Rpc(SendTo.Owner)] void HitRpc(NetworkObjectReference by) { if (Control) Control.OnHit(by.TryGet(out var o) ? o.transform : null); }
         [Rpc(SendTo.Server, InvokePermission = RpcInvokePermission.Owner)] public void SelfDamageRpc(float a, bool fell) { ServerDamage(Mathf.Clamp(a, 0, 40), fell ? "fall" : "mind"); }
         /// <summary>Server: a soul was redeemed, the dead player stands at the button again.</summary>
-        public void ServerReturn(Vector3 at, float yaw) { if (Life != Life.Dead) return; shield = Time.time + 2.5f; GhostEnd.Value = GhostReady.Value = 0; GhostTarget.Value = 0; Health.Value = 60; Bleed.Value = 0; ReturnRpc(at, yaw); LifeVar.Value = (byte)Life.Alive; }
+        public void ServerReturn(Vector3 at, float yaw) { if (Life != Life.Dead) return; shield = Time.time + 2.5f; GhostEnd.Value = GhostReady.Value = 0; GhostTarget.Value = 0; Health.Value = 60; Bleed.Value = 0; GiveTorch(); ReturnRpc(at, yaw); LifeVar.Value = (byte)Life.Alive; }
         [Rpc(SendTo.Owner)] void ReturnRpc(Vector3 at, float yaw) { Teleport(at, yaw); if (Control) Control.OnReturn(at); }
         [Rpc(SendTo.Server, InvokePermission = RpcInvokePermission.Owner)]
         public void UseItemRpc(int slot, Vector3 dir)
@@ -158,7 +171,14 @@ namespace Backrooms
             inv[slot] = ItemType.None; Inv.Value = inv; UsedRpc((byte)t);
         }
         [Rpc(SendTo.Owner)] void UsedRpc(byte t) { if (Control) Control.OnUsed((ItemType)t); }
-        [Rpc(SendTo.Server, InvokePermission = RpcInvokePermission.Owner)] public void DropRpc(int slot, Vector3 dir) { if (Life != Life.Alive || slot < 0 || slot >= Inventory.Size) return; var inv = Inv.Value; if (inv[slot] == ItemType.None) return; GameDirector.I.DropItem(inv[slot], Eye + dir.normalized * .5f, dir.normalized * 2.5f, false); inv[slot] = ItemType.None; Inv.Value = inv; }
+        [Rpc(SendTo.Server, InvokePermission = RpcInvokePermission.Owner)] public void DropRpc(int slot, Vector3 dir, float speed)
+        {
+            if (Life != Life.Alive || slot < 0 || slot >= Inventory.Size) return; var inv = Inv.Value; if (inv[slot] == ItemType.None) return; dir.Normalize();
+            float reach = Physics.SphereCast(Eye, .08f, dir, out var h, .5f, 1) ? Mathf.Max(0, h.distance - .02f) : .5f;   // never through a wall
+            GameDirector.I.DropItem(inv[slot], Eye + dir * reach, dir * Mathf.Clamp(speed, 0, 4), false); inv[slot] = ItemType.None; Inv.Value = inv;
+        }
+        /// <summary>Moves an item to another slot; whatever lies there takes its place.</summary>
+        [Rpc(SendTo.Server, InvokePermission = RpcInvokePermission.Owner)] public void SwapRpc(int from, int to) { if (Life != Life.Alive || from == to || from < 0 || to < 0 || from >= Inventory.Size || to >= Inventory.Size) return; var inv = Inv.Value; (inv[from], inv[to]) = (inv[to], inv[from]); Inv.Value = inv; }
 
         public bool HasSpace => Inv.Value.Find(ItemType.None) >= 0; public bool HasItem(ItemType t) => Inv.Value.Find(t) >= 0;
     }

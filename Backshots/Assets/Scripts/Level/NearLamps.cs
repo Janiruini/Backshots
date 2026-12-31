@@ -23,9 +23,9 @@ namespace Backrooms
         public void Init(LevelData data, LightGrid g)
         {
             I = this; L = data; grid = g; foreach (var l in data.lamps) if (l.flicker == 0 && !l.emergency) lamps.Add(l);
-            px = new[] { new Color32[g.w * g.h], new Color32[g.w * g.h] }; vis = new Texture2D[2];
-            for (int i = 0; i < 2; i++) { vis[i] = new Texture2D(g.w, g.h, TextureFormat.RGBA32, false, true) { wrapMode = TextureWrapMode.Clamp, name = "LampVis" + i }; vis[i].SetPixels32(px[i]); vis[i].Apply(false); }
-            Shader.SetGlobalTexture("_BRVisA", vis[0]); Shader.SetGlobalTexture("_BRVisB", vis[1]);
+            px = new Color32[4][]; vis = new Texture2D[4];   // 0, 1: at floor level; 2, 3: above the door frames
+            for (int i = 0; i < 4; i++) px[i] = new Color32[g.w * g.h]; for (int i = 0; i < 4; i++) { vis[i] = new Texture2D(g.w, g.h, TextureFormat.RGBA32, false, true) { wrapMode = TextureWrapMode.Clamp, name = "LampVis" + i }; vis[i].SetPixels32(px[i]); vis[i].Apply(false); }
+            Shader.SetGlobalTexture("_BRVisA", vis[0]); Shader.SetGlobalTexture("_BRVisB", vis[1]); Shader.SetGlobalTexture("_BRVisHighA", vis[2]); Shader.SetGlobalTexture("_BRVisHighB", vis[3]);
             for (int i = 0; i < Max; i++)
             {
                 lampOf[i] = -1; var o = new GameObject("LampShadow" + i); o.transform.SetParent(transform, false); o.transform.rotation = Quaternion.Euler(90, 0, 0); var l = lights[i] = o.AddComponent<Light>();
@@ -56,12 +56,12 @@ namespace Backrooms
                 if (want[i] < 0) continue; int s = System.Array.IndexOf(lampOf, want[i]);
                 if (s < 0) { s = System.Array.IndexOf(lampOf, -1); lampOf[s] = want[i]; Bake(s, want[i], true); if (s < 4) a = true; else b = true; }
                 var l = lamps[want[i]]; float fade = 1 - Mathf.SmoothStep(0, 1, Mathf.InverseLerp(cut * .72f, cut * .99f, wantD[i]));
-                pos[s] = new Vector4(l.pos.x, l.pos.y - .05f, l.pos.z, l.intensity); info[s] = new Vector4(l.radius, fade, -1, Mathf.Max(1.2f, l.pos.y)); size[s] = new Vector4(Mathf.Max(.08f, l.size.x * .5f), Mathf.Max(.08f, l.size.y * .5f));
+                pos[s] = new Vector4(l.pos.x, l.pos.y - .05f, l.pos.z, l.intensity); info[s] = new Vector4(l.radius, fade, -1, Mathf.Max(1.2f, l.pos.y)); size[s] = new Vector4(l.size.x * .5f + .4f, l.size.y * .5f + .4f);
                 lights[s].transform.position = pos[s]; lights[s].range = l.radius + 2; lights[s].enabled = fade > .002f;
             }
             for (int s = 0; s < Max; s++) if (lampOf[s] < 0) { info[s] = Vector4.zero; lights[s].enabled = false; }
-            if (a) { vis[0].SetPixels32(px[0]); vis[0].Apply(false); } if (b) { vis[1].SetPixels32(px[1]); vis[1].Apply(false); }
-            Shader.SetGlobalVector(QId, q == 0 ? new Vector4(8, 4, 0, 0) : q == 1 ? new Vector4(10, 5, 6, 1) : new Vector4(16, 8, 10, 1)); Push();
+            for (int i = 0; i < 4; i++) if (i % 2 == 0 ? a : b) { vis[i].SetPixels32(px[i]); vis[i].Apply(false); }
+            Shader.SetGlobalVector(QId, q == 0 ? new Vector4(8, 4, 0, 0) : q == 1 ? new Vector4(12, 6, 6, 1) : new Vector4(22, 10, 10, 1)); Push();
         }
 
         void Push() { Shader.SetGlobalVectorArray(PosId, pos); Shader.SetGlobalVectorArray(InfoId, info); Shader.SetGlobalVectorArray(SizeId, size); }
@@ -69,15 +69,14 @@ namespace Backrooms
         /// <summary>Writes (or clears) the wall visibility LightGrid used for this lamp into the slot's channel.</summary>
         void Bake(int slot, int lamp, bool on)
         {
-            var l = lamps[lamp]; var t = px[slot / 4]; int ch = slot & 3, w = grid.w; const float P = LightGrid.PPM; float hx = l.size.x * .42f, hz = l.size.y * .42f;
+            var l = lamps[lamp]; var t = px[slot / 4]; var top = px[slot / 4 + 2]; int ch = slot & 3, w = grid.w; const float P = LightGrid.PPM; var area = on ? LightGrid.Area(L, l) : null;
             int x0 = Mathf.Max(0, (int)((l.pos.x - l.radius) * P)), x1 = Mathf.Min(w - 1, (int)((l.pos.x + l.radius) * P)), y0 = Mathf.Max(0, (int)((l.pos.z - l.radius) * P)), y1 = Mathf.Min(grid.h - 1, (int)((l.pos.z + l.radius) * P));
             Parallel.For(y0, y1 + 1, y =>
             {
                 float pz = (y + .5f) / P;
                 for (int x = x0; x <= x1; x++)
                 {
-                    int v = 0; if (on) { float px = (x + .5f) / P; for (int s = -1; s <= 1; s++) if (!L.Blocked(px, pz, l.pos.x + hx * s, l.pos.z + hz * s)) v += 85; }
-                    t[y * w + x][ch] = (byte)v;
+                    top[y * w + x][ch] = on ? (byte)Mathf.RoundToInt(LightGrid.Seen(L, area, (x + .5f) / P, pz, true) * 255) : (byte)0; t[y * w + x][ch] = on ? (byte)Mathf.RoundToInt(LightGrid.Seen(L, area, (x + .5f) / P, pz) * 255) : (byte)0;
                 }
             });
         }

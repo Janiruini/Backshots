@@ -21,7 +21,7 @@ namespace Backrooms
 
         void Start()
         {
-            host = Has("-autohost"); bot = Has("-bot"); god = Has("-god"); dir = Arg("-shots"); if (Arg("-botname") is { } n) Prefs.NameOverride = n; started = Time.realtimeSinceStartup; GameDirector.LevelLoaded += l => Log($"LEVEL {l} hash={Hash():X8}"); Application.logMessageReceived += (m, st, t) => { if (t is LogType.Exception or LogType.Error) Console.Error.WriteLine(m + st); };
+            host = Has("-autohost"); bot = Has("-bot"); god = Has("-god"); dir = Arg("-shots"); if (Arg("-botname") is { } n) Prefs.NameOverride = n; started = Time.realtimeSinceStartup; GameDirector.LevelLoaded += l => Log($"LEVEL {l} hash={Hash():X8}"); GameDirector.Kissed += (a, b) => { Log($"KISS {a.PlayerName} -> {(b ? b.PlayerName : "couch")} san={(PlayerAvatar.Local && PlayerAvatar.Local.Control ? PlayerAvatar.Local.Control.sanity : 0):0}"); StartCoroutine(Snap()); }; Application.logMessageReceived += (m, st, t) => { if (t is LogType.Exception or LogType.Error) Console.Error.WriteLine(m + st); };
             QualitySettings.vSyncCount = 0; Application.targetFrameRate = Has("-fps") ? int.Parse(Arg("-fps")) : 60;
         }
         /// <summary>Same value on every machine proves the level was generated identically.</summary>
@@ -32,7 +32,7 @@ namespace Backrooms
             float t = Time.realtimeSinceStartup - started; frames++; frameT += Time.unscaledDeltaTime; worst = Mathf.Max(worst, Time.unscaledDeltaTime); var S = GameSession.I; var D = GameDirector.I; var me = PlayerAvatar.Local; if (Arg("-quitafter") is { } q && t > float.Parse(q)) { Log("QUIT"); Application.Quit(); return; }
             if (dir != null && t > 3 && Time.time > nextShot) { nextShot = Time.time + 6; System.IO.Directory.CreateDirectory(dir); ScreenCapture.CaptureScreenshot($"{dir}/{Prefs.Name}_{shot++:000}.png"); }
             if (S && !S.Running && !S.Busy && t > 1.5f && t > retry) { retry = t + 5; ushort p = ushort.TryParse(Arg("-port"), out var pp) ? pp : GameSession.Port; if (host) Log("HOST " + S.HostLan(p)); else if (Arg("-autojoin") is { } ip) Log("JOIN " + S.JoinDirect(ip + ":" + p) + " " + S.Status); }
-            if (t > nextLog) { nextLog = t + 5; Log($"players={PlayerAvatar.All.Count} skins={string.Concat(PlayerAvatar.All.OrderBy(p => p.OwnerClientId).Select(p => p.IsLizard ? "E" : "M"))} vol={AudioListener.volume} fonts={(UiFonts.Ok ? "ok" : "LOST")} fps={frames / Mathf.Max(.01f, frameT):0} worst={worst * 1000:0}ms monsters={string.Join(",", MonsterAI.All.Select(m => m.kind + ":" + m.S))} me={(me ? me.Life + " hp" + me.Health.Value.ToString("0") + " san" + (me.Control ? me.Control.sanity.ToString("0") : "") + " pos" + me.transform.position.ToString("0.0") : "-")} obj={(D && D.IsSpawned && LevelInstance.Current ? D.Objective() : "")}"); frames = 0; frameT = worst = 0; }
+            if (t > nextLog) { nextLog = t + 5; Log($"players={PlayerAvatar.All.Count} skins={string.Concat(PlayerAvatar.All.OrderBy(p => p.OwnerClientId).Select(p => p.IsLizard ? "E" : "M"))} widths={GameUI.I.FontWidths()} vol={AudioListener.volume} fonts={(UiFonts.Ok ? "ok" : "LOST")} fps={frames / Mathf.Max(.01f, frameT):0} worst={worst * 1000:0}ms monsters={string.Join(",", MonsterAI.All.Select(m => m.kind + ":" + m.S))} me={(me ? me.Life + " hp" + me.Health.Value.ToString("0") + " san" + (me.Control ? me.Control.sanity.ToString("0") : "") + " pos" + me.transform.position.ToString("0.0") : "-")} obj={(D && D.IsSpawned && LevelInstance.Current ? D.Objective() : "")}"); frames = 0; frameT = worst = 0; }
             if (!D || !D.IsSpawned || !me || !me.Control) return; if (D.Phase != lastPhase) { lastPhase = D.Phase; phaseT = Time.time; Log("PHASE " + lastPhase); } if (me.Life != lastLife) { lastLife = me.Life; Log("LIFE " + lastLife); }
             if (D.IsServer) { if (god) foreach (var p in PlayerAvatar.All) if (p.Life is Life.Alive or Life.Downed) { p.Health.Value = 100; if (p.Life == Life.Downed) p.LifeVar.Value = (byte)Life.Alive; } if (D.Phase == Phase.Lobby && Time.time - phaseT > 4 && PlayerAvatar.All.Count >= (int.TryParse(Arg("-players"), out var n) ? n : 1)) { phaseT = Time.time + 20; if (!jumped && int.TryParse(Arg("-level"), out var lv)) { jumped = true; D.DebugGoTo(lv); } else D.StartRun(1); } }
             if (D.IsServer && D.Phase == Phase.Playing)
@@ -44,7 +44,16 @@ namespace Backrooms
             if (!left && float.TryParse(Arg("-leave"), out var lt) && t > lt) { left = true; Log("LEAVE"); GameSession.I.Leave(); return; }
             if (!navRunning && D.IsServer && int.TryParse(Arg("-nav"), out var nav)) StartCoroutine(NavTest(nav)); if (navRunning) return;
             if (Has("-altar") && D.IsServer && D.Phase == Phase.Playing) { ShowAltar(me, D); return; }
+            if (Has("-film") && D.Phase == Phase.Playing && LevelInstance.Current.data.index == 5) { Pose(me, D); return; }
             if (bot) Drive(me, D);
+        }
+        System.Collections.IEnumerator Snap() { for (int i = 0; i < 3; i++) { yield return new WaitForSeconds(i == 0 ? .8f : .35f); if (dir != null) ScreenCapture.CaptureScreenshot($"{dir}/{Prefs.Name}_kiss{Time.time:0.0}_{i}.png"); } }
+        /// <summary>-film: Bot1 walks up to the nearest cameraman and lets itself be filmed, everybody else waits near the entrance.</summary>
+        float poseT; void Pose(PlayerAvatar me, GameDirector D)
+        {
+            var c = me.Control; c.bot = true; c.botMove = Vector2.zero; me.Flash.Value = false; if (me.Slot.Value > 0 && D.Phase == Phase.Playing) { var L = LevelInstance.Current.data; if (me.Slot.Value == 2 && PlayerAvatar.All.Find(p => p.Slot.Value == 1) is { } b) { var side = b.transform.position + b.transform.right * 2.6f; if ((me.transform.position - side).magnitude > .8f && Time.time > poseT) { poseT = Time.time + 5; me.Teleport(side, 0); } Look(c, b.Eye + b.transform.forward * .4f - me.Eye + Vector3.down * .4f); } return; }
+            if (me.InScene || me.Life != Life.Alive) return; var m = MonsterAI.All.Where(x => x.kind == MonsterKind.Cameraman).OrderBy(x => (x.transform.position - me.transform.position).sqrMagnitude).FirstOrDefault(); if (!m) return;
+            if (me.Filmed.Value == 0 && Time.time > poseT) { poseT = Time.time + 6; var at = m.transform.position + m.transform.forward * 3.4f; if (UnityEngine.AI.NavMesh.SamplePosition(at, out var h, 1, -1) && LevelInstance.Current.Sees(m.transform.position, h.position)) me.Teleport(h.position + Vector3.up * .05f, 0); else poseT = Time.time + .5f; } Look(c, m.transform.position + Vector3.up * 1.5f - me.Eye);
         }
         /// <summary>-altar: stands in front of the bring-back button and shows it empty, then loaded, then with a loose soul beside it.</summary>
         float altarT; int altarStep;
@@ -69,7 +78,7 @@ namespace Backrooms
 
         void Drive(PlayerAvatar me, GameDirector D)
         {
-            var c = me.Control; c.bot = true; c.botRevive = null; c.botMove = Vector2.zero; if (D.Phase != Phase.Playing || me.Life != Life.Alive) { path.Clear(); target = null; return; } var W = LevelInstance.Current; var L = W.data; if (L.index != lastLevel) { lastLevel = L.index; path.Clear(); target = null; stuck = 0; } if (god) c.sanity = 100; c.stamina = 1; c.battery = 1; if (!me.Flash.Value && L.index != 3) me.Flash.Value = true;
+            var c = me.Control; c.bot = true; c.botRevive = null; c.botMove = Vector2.zero; if (D.Phase != Phase.Playing || me.Life != Life.Alive) { path.Clear(); target = null; return; } var W = LevelInstance.Current; var L = W.data; if (L.index != lastLevel) { lastLevel = L.index; path.Clear(); target = null; stuck = 0; } if (god) c.sanity = 100; c.stamina = 1; c.battery = 1; if (me.Inv.Value.Find(ItemType.Flashlight) is >= 0 and < Inventory.Hot and var torch) c.selected = torch; if (!me.Flash.Value && L.index != 3) me.Flash.Value = true;
             if (!god && PlayerAvatar.All.Where(p => p != me && p.Life == Life.Downed).OrderBy(p => (p.transform.position - me.transform.position).sqrMagnitude).FirstOrDefault() is { } hurt)
             {
                 target = null; if ((hurt.transform.position - me.transform.position).magnitude < 2.4f) { Look(c, hurt.transform.position - me.Eye); path.Clear(); if (me.Reviving.Value == 0) Log("REVIVE " + hurt.PlayerName); c.botRevive = hurt; return; }
@@ -92,7 +101,7 @@ namespace Backrooms
         void Walk(PlayerAvatar me, PlayerController c, LevelData L)
         {
             var pos = me.transform.position;
-            while (path.Count > 1 && Flat(path[0] - pos).magnitude < (Centre(L, path[0]) ? .8f : .35f)) path.RemoveAt(0); var d = Flat(path[0] - pos); if (d.magnitude < .15f && path.Count == 1) return; Look(c, d); var rel = Quaternion.Inverse(Quaternion.Euler(0, me.transform.eulerAngles.y, 0)) * d.normalized; c.botMove = new Vector2(rel.x, rel.z); c.botSprint = true;
+            while (path.Count > 1 && Flat(path[0] - pos).magnitude < (Centre(L, path[0]) ? L.index == 5 ? 1.35f : .8f : .35f)) path.RemoveAt(0); var d = Flat(path[0] - pos); if (d.magnitude < .15f && path.Count == 1) return; Look(c, d); var rel = Quaternion.Inverse(Quaternion.Euler(0, me.transform.eulerAngles.y, 0)) * d.normalized; c.botMove = new Vector2(rel.x, rel.z); c.botSprint = true;
             if (path[0] != lastWay) { lastWay = path[0]; wayT = Time.time; } else if (Time.time - wayT > 3) { c.botMove = new Vector2(Mathf.Sin(Time.time * 2) > 0 ? 1 : -1, .5f); if (Time.time - wayT > 8) { wayT = Time.time; stuckCount++; Log($"STUCK #{stuckCount} level={L.index} at {pos:0.0} next {path[0]:0.0} goal {goal:0.0}"); me.Teleport(path[0] + Vector3.up * .1f, me.transform.eulerAngles.y); } }
             if ((pos - lastPos).magnitude > .25f) { lastPos = pos; stuck = 0; } else { stuck += Time.deltaTime; if (stuck > .7f) c.botMove = new Vector2(Mathf.Sin(Time.time * 3) > 0 ? 1 : -1, .4f); if (stuck > 5) { stuck = 0; stuckCount++; Log($"STUCK #{stuckCount} level={L.index} at {pos:0.0} next {path[0]:0.0} goal {goal:0.0}"); me.Teleport(path[0] + Vector3.up * .1f, me.transform.eulerAngles.y); } }
         }
@@ -118,7 +127,7 @@ namespace Backrooms
         void Choose(PlayerAvatar me, GameDirector D, LevelInstance W)
         {
             target = null; float best = 1e9f; var dist = W.data.Distances(W.data.CellOf(me.transform.position)); int spread = me.Slot.Value;
-            foreach (var it in W.items) { if (it.used) continue; bool want = W.data.index switch { 1 => me.HasItem(ItemType.Fuse) ? it.kind == Kind.FuseBox : it.kind == Kind.Fuse, 2 => D.UsedCount(Kind.Generator) == 0 ? it.kind == Kind.Generator : it.kind == Kind.Keypad && D.Step == 0, 3 => it.kind == Kind.Valve, 4 => D.Step == 0 ? it.kind == Kind.Breaker : it.kind == Kind.Trap, 5 => D.Step == 0 ? it.kind == Kind.Key : it.kind == Kind.Furnace, _ => false }; if (!want) continue; var cell = W.data.CellOf(it.transform.position + it.transform.forward * .3f); float d = W.data.In(cell.x, cell.y) ? dist[cell.x, cell.y] : -1; if (d < 0) { Log($"UNREACHABLE {it.kind} {it.id}"); continue; } d += (it.id * 7 + spread * 13) % 11; if (d < best) { best = d; target = it; } }
+            foreach (var it in W.items) { if (it.used) continue; bool want = W.data.index switch { 1 => me.HasItem(ItemType.Fuse) ? it.kind == Kind.FuseBox : it.kind == Kind.Fuse, 2 => D.UsedCount(Kind.Generator) == 0 ? it.kind == Kind.Generator : it.kind == Kind.Keypad && D.Step == 0, 3 => it.kind == Kind.Valve, 4 => D.Step == 0 ? it.kind == Kind.Breaker : it.kind == Kind.Trap, 5 => it.kind == Kind.Reel, 6 => D.Step == 0 ? it.kind == Kind.Key : it.kind == Kind.Furnace, _ => false }; if (!want) continue; var cell = W.data.CellOf(it.transform.position + it.transform.forward * .3f); float d = W.data.In(cell.x, cell.y) ? dist[cell.x, cell.y] : -1; if (d < 0) { Log($"UNREACHABLE {it.kind} {it.id}"); continue; } d += (it.id * 7 + spread * 13) % 11; if (d < best) { best = d; target = it; } }
         }
         void Loose(PlayerAvatar me) { foreach (var d in DroppedItem.All) if (d.Item.Value == (byte)ItemType.Fuse && !me.HasItem(ItemType.Fuse)) { goal = Flat(d.transform.position); if ((d.transform.position - me.Eye).magnitude < 2.6f) { GameDirector.I.PickDroppedRpc(d.NetworkObject); return; } path = Path(LevelInstance.Current.data, me.transform.position, goal); return; } }
 

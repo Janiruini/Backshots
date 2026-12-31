@@ -95,7 +95,7 @@ namespace Backrooms
                     if (Step == 2) return Loc.T("In den Aufzug!", "Into the elevator!"); if (Step == 1) return Loc.T("Überlebt, bis der Aufzug da ist.", "Survive until the elevator arrives.");
                     return UsedCount(Kind.Generator) == 0 ? Loc.T("Startet den Generator. Merkt euch die vier Zahlen an den Wänden.", "Start the generator. Remember the four numbers on the walls.") : Loc.T("Gebt den Code am Aufzug ein. Striche = Reihenfolge.", "Enter the code at the elevator. Tally marks = order.");
                 case 3: return Step > 0 ? Loc.T("Raus durch die Tür am Ende der Rohre!", "Out through the door at the end of the pipes!") : Loc.T($"Ventile zudrehen  {UsedCount(Kind.Valve)}/{KindCount(Kind.Valve)}", $"Close the valves  {UsedCount(Kind.Valve)}/{KindCount(Kind.Valve)}");
-                case 4: case 5: return ObjectiveDeep();
+                case 4: case 5: case 6: return ObjectiveDeep();
             }
             return "";
         }
@@ -124,7 +124,7 @@ namespace Backrooms
         {
             if (!IsSpawned || !IsServer || busy || Phase != Phase.Playing || !World) return;
             RunTime.Value += Time.deltaTime > 0 && Time.frameCount % 30 == 0 ? Time.deltaTime * 30 : 0;
-            FootstepNoise(); Spawner(); if (Level == 2) Blackouts(); if (Level == 3) Steam(); if (Level == 5) Fires(); CheckEnd();
+            FootstepNoise(); Spawner(); if (Level == 2) Blackouts(); if (Level == 3) Steam(); if (Level == 5) Films(); if (Level == 6) Fires(); CheckEnd();
         }
 
         void CheckEnd()
@@ -276,7 +276,7 @@ namespace Backrooms
         }
 
         // ------------------------------------------------------------------ monsters
-        int MaxMonsters => Level switch { 1 => 1 + (PlayerAvatar.All.Count > 3 ? 1 : 0), 2 => 3, 3 => 3, 4 => PlayerAvatar.All.Count > 2 ? 3 : 2, _ => 1 } + (Difficulty > 1 ? 1 : 0);
+        int MaxMonsters => Level switch { 1 => 1 + (PlayerAvatar.All.Count > 3 ? 1 : 0), 2 => 3, 3 => 3, 4 => PlayerAvatar.All.Count > 2 ? 3 : 2, 5 => 0, _ => 1 } + (Difficulty > 1 ? 1 : 0);
         int Living() { int n = 0; foreach (var m in monsters) if (m) n++; return n; }
 
         void SpawnResidents()
@@ -293,7 +293,7 @@ namespace Backrooms
             if (BossMissing(out var boss)) { spawnClock = 5; if (SpawnMonster(boss, 14, 80)) spawnClock = 45 * SpawnMul; return; }
             int roamers = 0; foreach (var m in monsters) if (m.kind != MonsterKind.Smiler) roamers++;
             spawnClock = 45 * SpawnMul; if (roamers >= MaxMonsters) return;
-            var k = Level switch { 1 => MonsterKind.Howler, 2 => spawned % 3 == 2 ? MonsterKind.SkinStealer : MonsterKind.Hound, 4 => spawned % 2 == 0 ? MonsterKind.Hound : MonsterKind.Moth, 5 => MonsterKind.SkinStealer, _ => (spawned % 3) switch { 0 => MonsterKind.Hound, 1 => MonsterKind.Moth, _ => MonsterKind.SkinStealer } };
+            var k = Level switch { 1 => MonsterKind.Howler, 2 => spawned % 3 == 2 ? MonsterKind.SkinStealer : MonsterKind.Hound, 4 => spawned % 2 == 0 ? MonsterKind.Hound : MonsterKind.Moth, 6 => MonsterKind.SkinStealer, _ => (spawned % 3) switch { 0 => MonsterKind.Hound, 1 => MonsterKind.Moth, _ => MonsterKind.SkinStealer } };
             if (SpawnMonster(k, 24, 60)) { spawned++; if (Level == 1 && spawned == 1) ToastRpc("Ihr seid nicht mehr allein.", "You are no longer alone."); }
         }
 
@@ -303,7 +303,7 @@ namespace Backrooms
             var D = World.data; pos = default;
             for (int t = 0; t < 120; t++)
             {
-                int x = UnityEngine.Random.Range(0, D.W), z = UnityEngine.Random.Range(0, D.H); if (!D.open[x, z] || D.pit[x, z] || Level == 5 && Step == 0 && D.theme[x, z] == 4) continue; var c = D.Center(x, z); float near = 999; bool seen = false;
+                int x = UnityEngine.Random.Range(0, D.W), z = UnityEngine.Random.Range(0, D.H); if (!D.open[x, z] || D.pit[x, z] || Level == 6 && Step == 0 && D.theme[x, z] == 4) continue; var c = D.Center(x, z); float near = 999; bool seen = false;
                 foreach (var p in PlayerAvatar.All) { if (p.Life > Life.Downed) continue; near = Mathf.Min(near, (p.transform.position - c).magnitude); if (World.Sees(p.transform.position, c)) seen = true; }
                 if (near < min || (near > max && t < 80) || seen || (D.exitZone.center - c).magnitude < 7) continue;
                 if (NavMesh.SamplePosition(c, out var h, 1.5f, NavMesh.AllAreas)) { pos = h.position; return true; }

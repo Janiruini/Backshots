@@ -5,7 +5,7 @@ namespace Backrooms
 {
     /// <summary>
     /// The two bosses. The Lineman hunts by sound through the Electrical Station and only goes down under a coil.
-    /// The Beast owns the Terror Hotel: it always knows where everyone is, steps through space, and stays away from fire.
+    /// The Beast owns the Terror Hotel: it walks its rounds, steps through space, and stays away from fire.
     /// </summary>
     public partial class MonsterAI
     {
@@ -51,28 +51,27 @@ namespace Backrooms
         {
             if (S == State.Dead) return; if (Time.time < pullT && S != State.Stunned) { Halt(); var d = pullTo - transform.position; d.y = 0; Face(pullTo, 4); if (d.magnitude > .3f) agent.Move(d.normalized * (2.6f * Time.deltaTime)); return; }
             if (S == State.Stunned) { Halt(); if (stateT > stunLen) Set(State.Search); return; }
-            bool Senses(PlayerAvatar q, float ear) { float d = (q.transform.position - transform.position).magnitude; return d < ear && !q.Crouched.Value && q.ServerSpeed > (q.IsLizard ? 3.8f : 2) || d < 2.2f && World.Sees(transform.position, q.transform.position) || CanSee(q, 6.5f, 120); }
+            bool Senses(PlayerAvatar q, float ear) { float d = (q.transform.position - transform.position).magnitude; return Time.time > dullT && !q.Crouched.Value && (q.ServerSpeed > 4 && d < ear || q.ServerSpeed > (q.IsLizard ? 3.8f : 2) && d < ear * .55f) || d < 2.2f && World.Sees(transform.position, q.transform.position) || CanSee(q, 6.5f, 120); }
             if (S == State.Chase)
             {
-                if (!prey) { Set(State.Search); return; } if (Senses(prey, 15)) { lostT = 0; lastSeen = prey.transform.position; } else lostT += Time.deltaTime; if (lostT < 1.4f) lastSeen = prey.transform.position; if (TryStrike()) return; Go(lastSeen, ChaseSpeed + hits * .22f); if (lostT > 5 || lostT > 1.8f && Arrived) { prey = null; Target.Value = ulong.MaxValue; Set(State.Search); }
-                return;
+                if (!prey) { Set(State.Search); return; } Follow(CanSee(prey, 16, 230), ChaseSpeed + hits * .22f); return;
             }
             if (Time.time > think) { think = Time.time + .15f; var p = Closest(q => Senses(q, 10)); if (p) { Hunt(p); return; } } Wander();
         }
 
         void Beast()
         {
-            var D = GameDirector.I; bool rage = D.Step >= GameDirector.Need(5);
+            var D = GameDirector.I; bool rage = D.Step >= GameDirector.Need(6);
             if (S == State.Stunned) { Halt(); if (stateT > stunLen) Set(State.Roam); return; }
             if (S == State.Gone) { Halt(); if (stateT < goneLen) return; Vector3 at = default; bool ok = false; for (int i = 0; i < 5 && !ok; i++) ok = D.RandomPoint(rage ? 9 : 12, rage ? 20 : 27, out at); if (ok || D.RandomPoint(8, 70, out at)) { Place(at); calm = Time.time + 2; Set(State.Roam); } else stateT = goneLen - 1; return; }
-            var p = S == State.Chase && prey ? prey : Closest(_ => true); if (!p) { Halt(); return; } float d = (p.transform.position - transform.position).magnitude; bool see = Clear(transform.position + Vector3.up * 2, p.Eye), safe = Interactable.NearFire(p.transform.position, Interactable.FireSafe);
-            if (safe)
+            var p = S == State.Chase && prey ? prey : Closest(_ => true); if (!p) { Patrol(); return; } float d = (p.transform.position - transform.position).magnitude; bool see = Clear(transform.position + Vector3.up * 2, p.Eye), safe = Interactable.NearFire(p.transform.position, Interactable.FireSafe);
+            if (safe && (S is State.Chase or State.Watched || see && d < 14))
             {   // it waits at the edge of the light, but not forever
                 if (S != State.Watched) { Set(State.Watched); prey = p; Target.Value = p.OwnerClientId; } if (d > 7.5f || !see) Go(p.transform.position, Roam); else { Halt(); Face(p.transform.position, 5); hoverT += Time.deltaTime; if (hoverT > 9) Vanish(rage ? 6 : 14); } return;
             }
-            if (S == State.Chase) { if (see) lostT = 0; else lostT += Time.deltaTime; if (TryStrike()) return; Go(p.transform.position, ChaseSpeed + (rage ? .35f : 0)); if (lostT > 5.5f || stateT > (rage ? 30 : 15)) Vanish(rage ? 5 : 11); return; }
-            if (S != State.Roam) Set(State.Roam); if (d > 28) { farT += Time.deltaTime; if (farT > 6) { Vanish(1.5f); return; } } else farT = 0;
-            if (d < 4.5f && see || Time.time > calm && (see && d < 13 || rage)) Hunt(p); else Go(p.transform.position, Roam);
+            if (S == State.Chase) { if (Follow(see, ChaseSpeed + (rage ? .35f : 0)) && S == State.Chase && stateT > (rage ? 30 : 18)) Vanish(rage ? 5 : 11); return; }
+            farT += Time.deltaTime; if (farT > 50) { Vanish(4); return; }   // now and then it steps into another corridor
+            if (see && (d < 4.5f || Time.time > calm && CanSee(p, Notice(18), 150)) || rage && Time.time > calm && Time.time > dullT) { farT = 0; Hunt(p); } else Wander();
         }
     }
 }

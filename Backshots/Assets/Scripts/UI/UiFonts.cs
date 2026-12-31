@@ -11,7 +11,9 @@ namespace Backrooms
     /// </summary>
     public static class UiFonts
     {
-        static FontAsset body, head, mono;
+        static FontAsset body, head, mono, vcr;
+        /// <summary>Coarse terminal letters for the readouts.</summary>
+        public static FontDefinition Vcr => Get(ref vcr, ("OCR A Extended", "Regular"), ("Lucida Console", "Regular"), ("Consolas", "Regular"));
         public static FontDefinition Body => Get(ref body, ("Segoe UI", "Regular"), ("Arial", "Regular"));
         public static FontDefinition Head => Get(ref head, ("Bahnschrift", "Regular"), ("Arial Narrow", "Regular"), ("Arial", "Regular"));
         public static FontDefinition Mono => Get(ref mono, ("Consolas", "Regular"), ("Courier New", "Regular"));
@@ -20,7 +22,7 @@ namespace Backrooms
         {
             if (!f) foreach (var (family, style) in names)
             {
-                f = FontAsset.CreateFontAsset(family, style, 60); if (!f) continue;
+                f = FontAsset.CreateFontAsset(family, style, 44); if (!f) continue;
                 var s = new System.Text.StringBuilder(); for (char c = ' '; c < 0x180; c++) if (!char.IsControl(c)) s.Append(c); s.Append("–—‘’‚“”„•…€→←↑↓×·−");
                 f.isMultiAtlasTexturesEnabled = true; f.name = "UI " + family; f.TryAddCharacters(s.ToString(), out _);
                 f.hideFlags = HideFlags.HideAndDontSave; if (f.material) f.material.hideFlags = HideFlags.HideAndDontSave; foreach (var t in f.atlasTextures) if (t) t.hideFlags = HideFlags.HideAndDontSave;
@@ -30,7 +32,7 @@ namespace Backrooms
             return FontDefinition.FromSDFFont(f);
         }
 
-        /// <summary>True while all three fonts still have their glyph texture.</summary>
-        public static bool Ok { get { foreach (var f in new[] { body, head, mono }) if (!f || f.atlasTextures == null || f.atlasTextures.Length == 0 || !f.atlasTextures[0] || !f.material) return false; return true; } }
+        /// <summary>True while all fonts still have their glyph texture.</summary>
+        public static bool Ok { get { foreach (var f in new[] { body, head, mono, vcr }) if (!f || f.atlasTextures == null || f.atlasTextures.Length == 0 || !f.atlasTextures[0] || !f.material) return false; return true; } }
     }
 }

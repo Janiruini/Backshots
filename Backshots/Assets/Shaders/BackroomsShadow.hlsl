@@ -4,7 +4,7 @@
 // Needs URP Lighting.hlsl and BackroomsLight.hlsl first.
 #define BR_SLOTS 6
 #define BR_CONE 3.732        // tan(half cone) of the shadow lights
-TEXTURE2D(_BRVisA); TEXTURE2D(_BRVisB);
+TEXTURE2D(_BRVisA); TEXTURE2D(_BRVisB); TEXTURE2D(_BRVisHighA); TEXTURE2D(_BRVisHighB);
 float4 _BRSlotPos[BR_SLOTS];   // xyz, w = brightness
 float4 _BRSlotInfo[BR_SLOTS];  // x = radius, y = fade, w = mounting height
 float4 _BRSlotSize[BR_SLOTS];  // xy = half extents of the lamp
@@ -62,7 +62,7 @@ float BRAreaShadow(int light, float3 p, float3 gn, float3 lamp, float2 hs, float
         }
         sh /= nt;
     }
-    return lerp(sh, fallback, smoothstep(0.85, 0.97, edge));
+    return lerp(sh, fallback, smoothstep(0.6, 0.97, edge));
 }
 
 void BRVis(float2 xz, out float v[BR_SLOTS])
@@ -71,11 +71,18 @@ void BRVis(float2 xz, out float v[BR_SLOTS])
     v[0] = a.x; v[1] = a.y; v[2] = a.z; v[3] = a.w; v[4] = b.x; v[5] = b.y;
 }
 
+// The same for points close to the ceiling, outside the cone of the shadow maps: doorways do not let light through up there.
+void BRVisHigh(float2 xz, out float v[BR_SLOTS])
+{
+    float2 uv = (xz - _BRLightST.xy) * _BRLightST.zw; float4 a = SAMPLE_TEXTURE2D_LOD(_BRVisHighA, sampler_BRLight, uv, 0), b = SAMPLE_TEXTURE2D_LOD(_BRVisHighB, sampler_BRLight, uv, 0);
+    v[0] = a.x; v[1] = a.y; v[2] = a.z; v[3] = a.w; v[4] = b.x; v[5] = b.y;
+}
+
 // 'open' = how much of it gets through, also used to dim the bounced light in shadows.
 // Direct light of the near lamps. 'baked' returns what the grid already contains for them. 'spec' is a soft highlight.
 float3 BRNearLamps(float3 p, float3 n, float3 gn, float3 v, float smoothness, float2 pixel, out float baked, out float open, out float3 spec)
 {
-    baked = 0; float e = 0, e0 = 0.05, sp = 0; float vis[BR_SLOTS]; float2 q = p.xz + gn.xz * 0.22; BRVis(q, vis);
+    baked = 0; float e = 0, e0 = 0.05, sp = 0; float vis[BR_SLOTS], high[BR_SLOTS]; float2 q = p.xz + gn.xz * 0.22; BRVis(q, vis); BRVisHigh(q, high); float above = smoothstep(1.7, 2.2, p.y);
     float angle = BRIgn(pixel) * 6.2832, rough = max(1 - smoothness, 0.12), a2 = pow(rough, 4);
     for (int i = 0; i < BR_SLOTS; i++)
     {
@@ -86,7 +93,7 @@ float3 BRNearLamps(float3 p, float3 n, float3 gn, float3 v, float smoothness, fl
         float3 L = lp - p; float d2 = dot(L, L); L /= sqrt(d2); float nl = saturate(dot(n, L) * 0.9 + 0.1) * saturate(dot(gn, L) * 8); 
         float c = _BRSlotPos[i].w * fade * fall * 1.2 * sqrt(k) * H2 / max(d2, 0.7) * saturate(L.y * 1.15 + 0.02);
         if (c * nl < 0.004) continue;
-        e0 += c * nl; c *= BRAreaShadow((int)_BRSlotLight[i], p, gn, lp, _BRSlotSize[i].xy * 0.35, angle, vis[i]);
+        e0 += c * nl; c *= BRAreaShadow((int)_BRSlotLight[i], p, gn, lp, _BRSlotSize[i].xy * 0.6, angle, lerp(vis[i], high[i], above));
         e += c * nl; float nh = saturate(dot(n, normalize(L + v))); float dn = nh * nh * (a2 - 1) + 1; sp += c * nl * min(a2 / (3.14 * dn * dn), 8);
     }
     open = saturate((e + 0.05) / e0);

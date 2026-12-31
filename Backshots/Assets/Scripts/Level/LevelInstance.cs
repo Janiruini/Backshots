@@ -22,7 +22,8 @@ namespace Backrooms
             2 => new Look { lamp = new Color(.86f, .95f, 1f) * .62f, bounce = new Color(.66f, .72f, .75f) * .3f, emerg = new Color(.25f, 1f, .45f) * .9f, ambient = new Color(.0065f, .008f, .01f), fog = new Color(.72f, .8f, .84f), fogDensity = .01f, fogLow = .06f, fogLowH = .5f, bed = "l1_amb", bedVol = .8f, reverb = AudioReverbPreset.Hangar },
             3 => new Look { lamp = new Color(1f, .74f, .44f) * 1.7f, bounce = new Color(.75f, .46f, .27f) * 2.6f, emerg = new Color(.25f, 1f, .45f) * .9f, ambient = new Color(.0075f, .0055f, .004f), fog = new Color(1f, .82f, .62f), fogDensity = .026f, bed = "l2_amb", bedVol = .85f, reverb = AudioReverbPreset.StoneCorridor },
             4 => new Look { lamp = new Color(.72f, .9f, 1f) * .8f, bounce = new Color(.5f, .62f, .7f) * .8f, emerg = new Color(.25f, 1f, .45f) * .9f, ambient = new Color(.0065f, .008f, .0105f), fog = new Color(.6f, .75f, .85f), fogDensity = .024f, fogLow = .03f, fogLowH = .4f, bed = "l3_amb", bedVol = .85f, reverb = AudioReverbPreset.StoneCorridor },
-            5 => new Look { lamp = new Color(1f, .74f, .42f) * 1.15f, bounce = new Color(.8f, .54f, .36f) * 1.7f, emerg = new Color(.25f, 1f, .45f) * .9f, ambient = new Color(.0105f, .0072f, .0068f), fog = new Color(1f, .76f, .55f), fogDensity = .009f, bed = "l5_amb", bedVol = .8f, reverb = AudioReverbPreset.CarpetedHallway },
+            5 => new Look { lamp = new Color(1f, .9f, .78f) * 1.7f, bounce = new Color(.8f, .66f, .54f) * 1.35f, emerg = new Color(.25f, 1f, .45f) * .9f, ambient = new Color(.015f, .013f, .014f), fog = new Color(1f, .88f, .78f), fogDensity = .007f, bed = "l4_amb", bedVol = .8f, reverb = AudioReverbPreset.Livingroom },
+            6 => new Look { lamp = new Color(1f, .74f, .42f) * 1.15f, bounce = new Color(.8f, .54f, .36f) * 1.7f, emerg = new Color(.25f, 1f, .45f) * .9f, ambient = new Color(.0105f, .0072f, .0068f), fog = new Color(1f, .76f, .55f), fogDensity = .009f, bed = "l5_amb", bedVol = .8f, reverb = AudioReverbPreset.CarpetedHallway },
             0 => new Look { lamp = new Color(1f, .82f, .56f) * 1.25f, bounce = new Color(.8f, .6f, .38f) * .85f, emerg = Color.black, ambient = new Color(.02f, .017f, .012f), fog = new Color(1f, .85f, .6f), fogDensity = .006f, bed = "l0_amb", bedVol = .25f, reverb = AudioReverbPreset.Room },
             _ => new Look { lamp = new Color(1f, .93f, .7f) * 1f, bounce = new Color(.92f, .77f, .42f) * .55f, emerg = Color.black, ambient = new Color(.0065f, .0055f, .0035f), fog = new Color(1f, .9f, .6f), fogDensity = .013f, bed = "l0_amb", bedVol = .75f, reverb = AudioReverbPreset.CarpetedHallway },
         };
@@ -222,7 +223,7 @@ namespace Backrooms
             for (int i = 0; i < 5; i++)
             {
                 var g = new GameObject("FlickerLight"); g.transform.SetParent(transform, false); g.transform.rotation = Quaternion.Euler(90, 0, 0); var l = g.AddComponent<Light>();
-                l.type = LightType.Spot; l.spotAngle = 155; l.innerSpotAngle = 90; l.range = 8.5f; l.shadows = i < 2 ? LightShadows.Soft : LightShadows.None; l.enabled = false; pool.Add(l);
+                l.type = LightType.Spot; l.spotAngle = 155; l.innerSpotAngle = 90; l.range = 8.5f; l.shadows = Prefs.Quality > 0 || i < 2 ? LightShadows.Soft : LightShadows.None; l.enabled = false; pool.Add(l);
             }
         }
 
@@ -278,7 +279,7 @@ namespace Backrooms
         void Update()
         {
             power = Mathf.MoveTowards(power, powerTarget, Time.deltaTime * (powerTarget > power ? .8f : 1.6f)); UpdateFlicker();
-            var cam = Camera.main; if (!cam) return; var cp = cam.transform.position; bossNear = 0; foreach (var m in MonsterAI.All) if (m && m.kind >= MonsterKind.Lineman && m.Hostile) bossNear = Mathf.Max(bossNear, 1 - (m.transform.position - cp).magnitude / 15);
+            var cam = Camera.main; if (!cam) return; var cp = cam.transform.position; bossNear = 0; foreach (var m in MonsterAI.All) if (m && m.kind is MonsterKind.Lineman or MonsterKind.Beast && m.Hostile) bossNear = Mathf.Max(bossNear, 1 - (m.transform.position - cp).magnitude / 15);
             if (Time.time > nextSort)
             {
                 nextSort = Time.time + .35f; flickerLamps.Sort((a, b) => (a.pos - cp).sqrMagnitude.CompareTo((b.pos - cp).sqrMagnitude));
@@ -297,7 +298,7 @@ namespace Backrooms
         }
 
         /// <summary>Brightness an AI or the sanity system perceives at a position.</summary>
-        public float LightAt(Vector3 p) => grid.At(p) * power + grid.EmergencyAt(p) * .8f + (data.index == 5 && Interactable.NearFire(p, 5) ? .5f : 0);
+        public float LightAt(Vector3 p) => grid.At(p) * power + grid.EmergencyAt(p) * .8f + (data.index == 6 && Interactable.NearFire(p, 5) ? .5f : 0);
         public bool Sees(Vector3 a, Vector3 b) => !data.Blocked(a.x, a.z, b.x, b.z);
     }
 }

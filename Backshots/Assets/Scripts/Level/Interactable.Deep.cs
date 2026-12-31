@@ -3,7 +3,7 @@ using UnityEngine;
 
 namespace Backrooms
 {
-    /// <summary>Interactables of Level 3 (main switches, high-voltage traps) and Level 5 (room keys, fires, furnaces, boiler door).</summary>
+    /// <summary>Interactables of Level 3 (main switches, high-voltage traps), Level 4 (film reels) and Level 5 (room keys, fires, furnaces, boiler door).</summary>
     public partial class Interactable
     {
         public const float TrapCharge = 1.3f, TrapPause = 12, TrapRadius = 3.1f, FireBurn = 45, FirePause = 20, FireSafe = 4.6f;
@@ -21,6 +21,7 @@ namespace Backrooms
                 case Kind.Breaker: Vis("Cabinet"); Focal(1.35f, .3f); loop = Sfx.Loop("breaker_hum", transform, .3f, 13); Glow(new Color(1, .15f, .1f), .9f, 3.5f).transform.localPosition = new Vector3(0, 1.75f, .6f); break;
                 case Kind.Trap: Vis("TrapLever"); NoCol(); Focal(0, .15f); Glow(new Color(1, .15f, .1f), .5f, 2.6f).transform.localPosition = new Vector3(0, .1f, .45f); break;
                 case Kind.Key: Vis("HotelKey"); NoCol(); vis.transform.localScale = Vector3.one * 1.25f; Glow(new Color(1, .7f, .3f), .35f, 1.3f).transform.localPosition = Vector3.up * .25f; break;
+                case Kind.Reel: Vis("FilmReel"); NoCol(); Glow(new Color(1, .3f, .2f), .5f, 1.6f).transform.localPosition = Vector3.up * .3f; break;
                 case Kind.Furnace: Vis("Furnace"); Focal(.85f, .8f); loop = Sfx.Loop("fire_loop", transform, 0, 20); Glow(new Color(1, .42f, .1f), 0, 9).transform.localPosition = new Vector3(0, .9f, 1.3f); break;
                 case Kind.Fireplace: Vis("Fireplace"); Focal(.45f, .35f); loop = Sfx.Loop("fire_loop", transform, 0, 17); Glow(new Color(1, .48f, .16f), 0, 10).transform.localPosition = new Vector3(0, .85f, .75f); fires.Add(this); Flames(); break;
                 case Kind.BoilerDoor: Vis("SteelDoor"); vis.transform.localScale = new Vector3(1.14f, 1.02f, 1.4f); NoCol(); block = Block(new Vector3(0, 1.12f, 0), new Vector3(1.3f, 2.25f, .16f)); focusOffset = Vector3.up * 1.1f; break;
@@ -41,7 +42,7 @@ namespace Backrooms
         {
             switch (kind)
             {
-                case Kind.Key: if (vis) vis.SetActive(!on); glow.enabled = !on; break;
+                case Kind.Key: case Kind.Reel: if (vis) vis.SetActive(!on); glow.enabled = !on; break;
                 case Kind.Breaker: glow.color = on ? new Color(.2f, 1, .35f) : new Color(1, .15f, .1f); loop.volume = on ? .8f : .3f; if (on && !instant) Sfx.Play("breaker_on", Focus, 1, 34); break;
                 case Kind.Furnace: loop.volume = on ? .8f : 0; if (on && !instant) Sfx.Play("fire_ignite", Focus, 1, 32); break;
                 case Kind.Fireplace: { var e = flame.emission; e.enabled = on; loop.volume = on ? .75f : 0; if (on && !instant) Sfx.Play("fire_ignite", Focus, .8f, 20); if (!on && changed) readyAt = Time.time + FirePause; break; }
@@ -97,6 +98,7 @@ namespace Backrooms
                 case Kind.Breaker: if (used) return null; hold = 2.5f; return Loc.T("Hauptschalter umlegen (laut!)", "Throw the main switch (loud!)");
                 case Kind.Trap: if (d.Step < 1) return Loc.T("Kein Strom. Erst die Hauptschalter.", "No power. Main switches first."); if (d.Step >= GameDirector.Need(4)) return null; return Time.time < readyAt ? Loc.T($"Lädt … {Mathf.CeilToInt(readyAt - Time.time)} s", $"Recharging … {Mathf.CeilToInt(readyAt - Time.time)} s") : Loc.T("Hochspannung auslösen (laut!)", "Fire high voltage (loud!)");
                 case Kind.Key: return used ? null : Loc.T("Zimmerschlüssel nehmen", "Take room key");
+                case Kind.Reel: return used ? null : Loc.T("Filmrolle klauen", "Steal the film reel");
                 case Kind.Furnace: if (used) return null; hold = 4; return Loc.T("Kessel anheizen", "Stoke the furnace");
                 case Kind.Fireplace: if (used) return null; if (Time.time < readyAt) return Loc.T("Nur noch Glut …", "Only embers …"); hold = 1.6f; return Loc.T("Feuer machen", "Light the fire");
                 case Kind.BoilerDoor: return used ? null : Loc.T($"Heizungskeller. Vier Schlösser, {d.UsedCount(Kind.Key)} offen.", $"Boiler room. Four locks, {d.UsedCount(Kind.Key)} open.");

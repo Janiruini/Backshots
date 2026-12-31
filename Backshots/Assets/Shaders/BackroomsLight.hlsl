@@ -16,6 +16,8 @@ float  _BRFlick[16];
 
 // More contrast between lit pools and the gaps than the raw map (which the AI also reads) has.
 float BRPool(float x) { return x * x / (x * x + 0.8) * 1.25; }
+// Bounced light: rooms without a lamp fall off into real darkness, with a long soft tail towards the lit ones.
+float BRGlow(float x) { return x * x * x / (x * x * x + 0.35 * x + 0.62) * 1.5; }
 float4 BRMap(float2 xz) { return SAMPLE_TEXTURE2D_LOD(_BRLight, sampler_BRLight, (xz - _BRLightST.xy) * _BRLightST.zw, 0); }
 
 // bakedNear = share of the direct light that is shaded per pixel instead (BackroomsShadow.hlsl)
@@ -33,7 +35,7 @@ float3 BRIrradianceEx(float3 p, float3 n, float3 geoN, float bakedNear, out floa
     // bounced light comes from the brighter side of the room, so relief stays visible away from the lamps
     float2 grad = float2(BRMap(p.xz + float2(0.9, 0)).g, BRMap(p.xz + float2(0, 0.9)).g) - BRMap(p.xz).g;
     float dir = 1 + clamp(dot(n.xz - geoN.xz * 0.5, grad / (m.g + 0.03)) * 2.5, -0.35, 0.35);
-    float3 e = _BRLampColor.rgb * (BRPool(max(m.r - bakedNear, 0)) * direct + m.r * down * 0.08) + _BRBounceColor.rgb * BRPool(m.g) * (0.85 + 0.15 * n.y) * dir;
+    float3 e = _BRLampColor.rgb * (BRPool(max(m.r - bakedNear, 0)) * direct + m.r * down * 0.08) + _BRBounceColor.rgb * BRGlow(m.g) * (0.85 + 0.15 * n.y) * dir;
     e *= _BRMisc.x;
     e += _BREmergColor.rgb * m.a * (0.6 + 0.4 * n.y);
     return e + _BRAmbient.rgb;
@@ -74,7 +76,7 @@ float3 BRApplyFog(float3 c, float3 p)
     }
     float f = 1 - exp(-od);
     float g = (BRMap(p.xz).g + BRMap(lerp(cam.xz, p.xz, 0.5)).g + BRMap(cam.xz).g) * 0.3333;
-    float3 fog = _BRFog.rgb * (_BRBounceColor.rgb * g * _BRMisc.x + _BRAmbient.rgb * 2 + _BREmergColor.rgb * BRMap(p.xz).a * 0.3);
+    float3 fog = _BRFog.rgb * (_BRBounceColor.rgb * g * _BRMisc.x + _BRAmbient.rgb * 1.3 + _BREmergColor.rgb * BRMap(p.xz).a * 0.3);
     return lerp(c, fog, f);
 }
 

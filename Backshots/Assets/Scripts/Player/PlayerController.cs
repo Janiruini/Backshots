@@ -12,7 +12,7 @@ namespace Backrooms
         public const float Walk = 3.05f, Sprint = 5.35f, Sneak = 1.45f;
         public PlayerAvatar me; public float stamina = 1, battery = 1, sanity = 100; public int selected; public string prompt; public float holdProgress; public bool tired; public PlayerAvatar spectating;
         public Light ViewLamp => lamp;
-        CharacterController cc; Camera cam; float yaw, pitch, vy, bobT, height = 1.8f, shake, hurt, glitch, holdT, nextHalluc, nextSelf, dip, sprintLock, camRoll, airTime, aimDist = 6; Light spill; Vector3 move, safe; Light lamp; Transform view; BodyRig arms; GameObject itemModel; ItemType shownItem; Interactable aimed; DroppedItem aimedItem; PlayerAvatar aimedPlayer; bool wasGround; AudioReverbFilter reverb; Vector3 sway; GameObject ghost; float ghostT; Transform killer; float killerT; bool stillHolding;
+        CharacterController cc; Camera cam; float yaw, pitch, vy, bobT, height = 1.8f, shake, hurt, glitch, holdT, nextHalluc, nextSelf, dip, sprintLock, camRoll, airTime, aimDist = 6; Light spill; Vector3 move, safe; Light lamp; Transform view; BodyRig arms; GameObject itemModel; Material itemLens, itemGlass; ItemType shownItem; float raise, useT; bool usePending; Interactable aimed; DroppedItem aimedItem; PlayerAvatar aimedPlayer; bool wasGround; AudioReverbFilter reverb; Vector3 sway; GameObject ghost; float ghostT; Transform killer; float killerT; bool stillHolding;
         public static bool InputBlocked; public static PlayerController I; public Vector2 botMove; public bool bot, botSprint; public float botYaw, botPitch; public PlayerAvatar botRevive;
         public const float LizardWalk = 3.3f, LizardSprint = 6.2f; float camDist = 1.9f; bool Third => me.IsLizard && !Prefs.LizardFirstPerson;
 
@@ -20,19 +20,23 @@ namespace Backrooms
         {
             I = this; me = a; cc = GetComponent<CharacterController>(); cc.enabled = true; cam = Camera.main; cam.nearClipPlane = .04f; cam.farClipPlane = 140; cam.transform.SetParent(null); reverb = cam.GetComponent<AudioReverbFilter>();
             var l = new GameObject("ViewLamp"); lamp = l.AddComponent<Light>(); PlayerAvatar.SetupLamp(lamp); view = new GameObject("View").transform; view.SetParent(cam.transform, false); var sg = new GameObject("spill"); sg.transform.SetParent(view, false); sg.transform.localPosition = new Vector3(0, .1f, .15f); spill = sg.AddComponent<Light>(); spill.type = LightType.Point; spill.range = 1.3f; spill.intensity = .22f; spill.color = lamp.color; spill.shadows = LightShadows.None;
-            var pf = Resources.Load<GameObject>("HazmatArms"); if (pf) { var g = Instantiate(pf, view); g.transform.localPosition = new Vector3(0, -1.6f, -.06f); arms = g.AddComponent<BodyRig>(); arms.Bind(); arms.light = true; foreach (var r in g.GetComponentsInChildren<SkinnedMeshRenderer>()) { r.updateWhenOffscreen = true; r.shadowCastingMode = ShadowCastingMode.Off; } }
-            if (arms) { arms.GiveTorch(); if (arms.Torch) Strip(arms.Torch.gameObject); } Paint(a.Slot.Value); OnSkin();
+            var pf = Resources.Load<GameObject>("HazmatArms"); if (pf) { var g = Instantiate(pf, view); g.transform.localPosition = new Vector3(0, -1.6f, -.06f); arms = g.AddComponent<BodyRig>(); arms.Bind(); foreach (var r in g.GetComponentsInChildren<SkinnedMeshRenderer>()) { r.updateWhenOffscreen = true; r.shadowCastingMode = ShadowCastingMode.Off; } }
+            Paint(a.Slot.Value); OnSkin();
         }
         static void Strip(GameObject g) { foreach (var c in g.GetComponentsInChildren<Collider>()) Destroy(c); foreach (var r in g.GetComponentsInChildren<Renderer>()) r.shadowCastingMode = ShadowCastingMode.Off; }
         public void Paint(int slot) { if (arms) PlayerAvatar.PaintSuit(arms.gameObject, slot); }
-        public void OnSkin() { bool human = !me.IsLizard; if (arms) arms.gameObject.SetActive(human); if (itemModel) Destroy(itemModel); itemModel = null; shownItem = ItemType.None; me.held = null; me.ShowBody(Third); height = me.StandHeight; spill.transform.SetParent(Third ? me.transform : view, false); spill.transform.localPosition = Third ? new Vector3(0, .95f, -.25f) : new Vector3(0, .1f, .15f); spill.range = Third ? 2.6f : 1.3f; spill.intensity = Third ? .7f : .22f; }
+        public void OnSkin() { bool human = !me.IsLizard; if (arms) arms.gameObject.SetActive(human); if (itemModel) Destroy(itemModel); itemModel = null; shownItem = ItemType.None; raise = 0; if (arms) arms.Hold(ItemType.None); me.ShowBody(Third); height = me.StandHeight; spill.transform.SetParent(Third ? me.transform : view, false); spill.transform.localPosition = Third ? new Vector3(0, .95f, -.25f) : new Vector3(0, .1f, .15f); spill.range = Third ? 2.6f : 1.3f; spill.intensity = Third ? .7f : .22f; }
         public void Release() { I = null; if (lamp) Destroy(lamp.gameObject); if (view) Destroy(view.gameObject); if (ghost) Destroy(ghost); Sfx.Bed("chase_music", 0); Sfx.Bed("whisper_loop", 0); Sfx.Bed("heartbeat_loop", 0); Sfx.Bed("breath_tired_loop", 0); }
         public void SetYaw(float y) { yaw = y; botYaw = y; }
-        public void OnEnterLevel(LevelData D) { safe = D.spawn; pitch = 0; vy = 0; stamina = 1; if (D.index <= 1) { sanity = 100; battery = 1; } if (reverb) reverb.reverbPreset = LevelInstance.Current.Reverb; if (D.index > 0) { Sfx.Play2D("level_intro", .9f); glitch = 1; } spectating = null; killerT = 0; }
+        public void OnEnterLevel(LevelData D) { safe = D.spawn; pitch = 0; vy = 0; stamina = 1; if (D.index <= 1) { sanity = 100; battery = 1; } if (reverb) reverb.reverbPreset = LevelInstance.Current.Reverb; if (D.index > 0) { Sfx.Play2D("level_intro", .9f); glitch = 1; } spectating = null; killerT = 0; sceneT = 0; }
         public void OnHurt(float a) { hurt = Mathf.Clamp01(hurt + a / 45); shake = Mathf.Max(shake, .5f); }
         public void OnHit(Transform by) { shake = 1.2f; glitch = 1; Sfx.Play2D("stinger", .85f); if (by) { killer = by; killerT = .45f; } }
+        float sceneT; Vector3 sceneAt; Transform sceneWith;
+        /// <summary>Level 4: cut into a scene. For a moment the feet stay put and the view goes to the face of the other one.</summary>
+        public void OnScene(Transform with, Vector3 at, bool cut) { sceneWith = with; sceneAt = at; sceneT = Time.time + 1.5f; move = Vector3.zero; vy = 0; if (cut) { safe = transform.position; glitch = 1; Sfx.Play2D("noclip_whoosh", .35f); } }
+        public void OnKiss(float cost) { sanity = Mathf.Max(0, sanity - cost); shake = Mathf.Max(shake, .35f); glitch = Mathf.Max(glitch, .45f); }
         public void OnStep(float l) => dip = .5f + l;
-        public void OnLife(Life o, Life n) { holdT = 0; if (n == Life.Escaped) Sfx.Play2D("objective_done", .8f); if (n is Life.Alive or Life.Downed) spectating = null; if (n == Life.Alive && me.Watch.Value != 0) me.Watch.Value = 0; }
+        public void OnLife(Life o, Life n) { holdT = 0; useT = 0; usePending = false; if (n == Life.Escaped) Sfx.Play2D("objective_done", .8f); if (n is Life.Alive or Life.Downed) spectating = null; if (n == Life.Alive && me.Watch.Value != 0) me.Watch.Value = 0; }
         public void OnReturn(Vector3 at) { safe = at; vy = 0; pitch = 0; stamina = 1; glitch = 1; hurt = 0; sanity = Mathf.Max(sanity, 60); }
         public void OnUsed(ItemType t) { if (t == ItemType.Almond) sanity = Mathf.Min(100, sanity + 45); if (t == ItemType.Battery) battery = 1; }
 
@@ -43,6 +47,7 @@ namespace Backrooms
             if (!me || !me.IsSpawned) return; float dt = Time.deltaTime; var life = me.Life; var ph = GameDirector.I ? GameDirector.I.Phase : Phase.Lobby;
             if (!InputBlocked && Mouse.current != null && Cursor.lockState == CursorLockMode.Locked && !bot) { var d = Mouse.current.delta.ReadValue() * (.075f * Prefs.Sens); yaw += d.x; pitch = Mathf.Clamp(pitch + (Prefs.InvertY ? d.y : -d.y), -86, 86); }
             if (bot) { yaw = Mathf.LerpAngle(yaw, botYaw, dt * 8); pitch = Mathf.Lerp(pitch, botPitch, dt * 8); }
+            if (Time.time < sceneT) { var d = (sceneWith ? sceneWith.GetComponent<PlayerAvatar>().Eye : sceneAt) - me.Eye; float k = 1 - Mathf.Exp(-dt * 9); yaw = Mathf.LerpAngle(yaw, Mathf.Atan2(d.x, d.z) * Mathf.Rad2Deg, k); pitch = Mathf.Lerp(pitch, -Mathf.Atan2(d.y, new Vector2(d.x, d.z).magnitude) * Mathf.Rad2Deg, k); botYaw = yaw; botPitch = pitch; }
             if (life is Life.Alive or Life.Downed) Move(dt, life); if (life == Life.Alive) { Actions(); Aim(dt); } else { prompt = null; holdT = 0; holdProgress = 0; if (life != Life.Downed) Spectate(); }
             var help = life != Life.Alive ? null : bot ? botRevive : Key(UnityEngine.InputSystem.Key.E) ? aimedPlayer : null; ulong hid = help && help.Life == Life.Downed ? help.NetworkObjectId : 0; if (me.Reviving.Value != hid) me.Reviving.Value = hid;
             Mind(dt, life); if (me.Life == Life.Alive || me.Life == Life.Downed) { transform.rotation = Quaternion.Euler(0, yaw, 0); if (Mathf.Abs(me.Pitch.Value - pitch) > .7f) me.Pitch.Value = pitch; }
@@ -50,7 +55,7 @@ namespace Backrooms
 
         void Move(float dt, Life life)
         {
-            Vector2 i = Vector2.zero; if (Key(UnityEngine.InputSystem.Key.W)) i.y++; if (Key(UnityEngine.InputSystem.Key.S)) i.y--; if (Key(UnityEngine.InputSystem.Key.D)) i.x++; if (Key(UnityEngine.InputSystem.Key.A)) i.x--; if (bot) i = botMove; i = Vector2.ClampMagnitude(i, 1);
+            Vector2 i = Vector2.zero; if (Key(UnityEngine.InputSystem.Key.W)) i.y++; if (Key(UnityEngine.InputSystem.Key.S)) i.y--; if (Key(UnityEngine.InputSystem.Key.D)) i.x++; if (Key(UnityEngine.InputSystem.Key.A)) i.x--; if (bot) i = botMove; i = Time.time < sceneT ? Vector2.zero : Vector2.ClampMagnitude(i, 1);
             bool sneak = Key(UnityEngine.InputSystem.Key.LeftCtrl) || Key(UnityEngine.InputSystem.Key.C); if (!sneak && height < me.StandHeight - .1f && Physics.SphereCast(transform.position + Vector3.up * (me.IsLizard ? .3f : .5f), .27f, Vector3.up, out _, me.IsLizard ? .16f : 1.0f, 1)) sneak = true; bool want = (bot ? botSprint : Key(UnityEngine.InputSystem.Key.LeftShift)) && i.y > .1f && !sneak; if (life == Life.Downed) { sneak = true; want = false; }
             if (stamina <= 0) tired = true; if (tired && stamina > .35f) tired = false; bool run = want && !tired; stamina = Mathf.Clamp01(stamina + (run && i.sqrMagnitude > .1f ? -dt / (me.IsLizard ? 5.5f : 7.5f) : dt / (i.sqrMagnitude > .1f ? 9f : 5.5f)));
             float sp = life == Life.Downed ? .55f : sneak ? Sneak : me.IsLizard ? run ? LizardSprint : LizardWalk : run ? Sprint : Walk; if (me.Emote.Value != 0 && i.sqrMagnitude > .1f) me.Emote.Value = 0;
@@ -64,12 +69,29 @@ namespace Backrooms
 
         void Actions()
         {
-            if (Down(UnityEngine.InputSystem.Key.F)) ToggleLamp(); if (me.IsLizard && Down(UnityEngine.InputSystem.Key.R)) { Prefs.LizardFirstPerson = !Prefs.LizardFirstPerson; OnSkin(); } for (int i = 0; i < 4; i++) if (Down(UnityEngine.InputSystem.Key.Digit1 + i)) selected = i; for (int i = 0; i < 4; i++) if (Down(UnityEngine.InputSystem.Key.Digit5 + i)) me.Emote.Value = (byte)(me.Emote.Value == i + 1 ? 0 : i + 1);
-            var m = Mouse.current; if (m != null && !InputBlocked && Cursor.lockState == CursorLockMode.Locked) { float s = m.scroll.ReadValue().y; if (s != 0) selected = (selected + (s > 0 ? 3 : 1)) % 4; if (m.leftButton.wasPressedThisFrame) UseSelected(); if (m.middleButton.wasPressedThisFrame) Ping(); }
-            if (Down(UnityEngine.InputSystem.Key.G)) me.DropRpc(selected, me.LookDir); if (Down(UnityEngine.InputSystem.Key.Q)) UseSelected();
-            var it = me.Inv.Value[selected]; if (it != shownItem) { shownItem = it; if (itemModel) Destroy(itemModel); var pf = it == ItemType.None ? null : GameAssets.Prop(Items.Prop(it)); if (pf) { itemModel = Instantiate(pf, Third ? me.transform : view); Strip(itemModel); } else if (it == ItemType.Soul) itemModel = SoulFx.Make(Third ? me.transform : view, .55f, false).gameObject; me.held = Third ? itemModel : null; }
+            if (me.IsLizard && Down(UnityEngine.InputSystem.Key.R)) { Prefs.LizardFirstPerson = !Prefs.LizardFirstPerson; OnSkin(); } for (int i = 0; i < 4; i++) if (Down(UnityEngine.InputSystem.Key.Digit1 + i)) selected = i; for (int i = 0; i < 4; i++) if (Down(UnityEngine.InputSystem.Key.Digit5 + i)) me.Emote.Value = (byte)(me.Emote.Value == i + 1 ? 0 : i + 1);
+            var m = Mouse.current; if (m != null && !InputBlocked && Cursor.lockState == CursorLockMode.Locked) { float s = m.scroll.ReadValue().y; if (s != 0) selected = (selected + (s > 0 ? Inventory.Hot - 1 : 1)) % Inventory.Hot; if (m.leftButton.wasPressedThisFrame) UseSelected(); if (m.middleButton.wasPressedThisFrame) Ping(); }
+            if (Down(UnityEngine.InputSystem.Key.Q)) me.DropRpc(selected, me.LookDir, 2.5f); if (me.Sel.Value != selected) { me.Sel.Value = (byte)selected; useT = 0; usePending = false; }
+            if (useT > 0) { useT -= Time.deltaTime; if (usePending && useT < UseTime * .35f) { usePending = false; me.UseItemRpc(selected, cam.transform.forward); } }
         }
-        public void UseSelected() => me.UseItemRpc(selected, cam.transform.forward);
+        const float UseTime = .6f;
+        /// <summary>Left click. The flashlight switches on and off, everything else is used up after a short movement of the hand.</summary>
+        public void UseSelected()
+        {
+            var it = me.Inv.Value[selected]; if (useT > 0 || !Items.Usable(it)) return; if (it == ItemType.Flashlight) { ToggleLamp(); useT = .16f; return; }
+            if (it == ItemType.Medkit && me.Health.Value >= 99) { Sfx.Play2D("ui_hover", .5f); GameUI.I.Note(Loc.T("Du bist unverletzt.", "You are not hurt.")); return; } if (it == ItemType.Battery && battery > .98f) { Sfx.Play2D("ui_hover", .5f); GameUI.I.Note(Loc.T("Die Lampe ist voll geladen.", "The flashlight is fully charged.")); return; }
+            useT = UseTime; usePending = true;
+        }
+        /// <summary>Shows the selected item in the hand; a change lowers the arm and brings the new thing up.</summary>
+        void ShowItem(float dt)
+        {
+            var it = me.Life == Life.Alive ? me.InHand : ItemType.None; if (it != shownItem) { raise = shownItem == ItemType.None ? 0 : Mathf.MoveTowards(raise, 0, dt * 7); if (raise > 0) return; Swap(it); } else raise = Mathf.MoveTowards(raise, it == ItemType.None ? 0 : 1, dt * 4.5f);
+        }
+        void Swap(ItemType it)
+        {
+            shownItem = it; raise = 0; if (itemModel) Destroy(itemModel); itemModel = null; if (Third) return;
+            if (arms && !me.IsLizard) { arms.Hold(it); if (arms.HeldRoot) Strip(arms.HeldRoot.gameObject); } else if (it != ItemType.None) { itemModel = Grip.Build(it, view, false, out itemLens, out itemGlass).gameObject; Strip(itemModel); }
+        }
         public void ToggleLamp() { bool on = !me.Flash.Value && battery > 0; if (on == me.Flash.Value) { Sfx.Play2D("flashlight_off", .5f); return; } me.Flash.Value = on; Sfx.Play2D(on ? "flashlight_on" : "flashlight_off", .6f); }
         void Ping() { var c = cam.transform; Vector3 p = Physics.Raycast(c.position, c.forward, out var h, 40, 1) ? h.point + h.normal * .15f : c.position + c.forward * 12; GameDirector.I.PingRpc(p, me.Slot.Value, me.PlayerName); }
 
@@ -100,8 +122,8 @@ namespace Backrooms
             if (play)
             {
                 bool friend = false; foreach (var p in PlayerAvatar.All) if (p != me && p.Life == Life.Alive && (p.transform.position - transform.position).sqrMagnitude < 100) friend = true;
-                float drain = friend ? .1f : .2f; if (lightHere < .07f) drain += me.Flash.Value ? .25f : .75f; drain += threat * 2.2f; sanity = Mathf.Clamp(sanity - drain * D.SanityMul * dt, 0, 100); if (sanity <= 0 && Time.time > nextSelf) { nextSelf = Time.time + 2; me.SelfDamageRpc(6, false); }
-                if (me.Flash.Value) { battery = Mathf.Max(0, battery - dt / 230); if (battery <= 0) { me.Flash.Value = false; Sfx.Play2D("flashlight_off", .7f); } }
+                float drain = friend ? .1f : .2f; if (lightHere < .07f) drain += me.LampOn ? .25f : .75f; drain += threat * 2.2f; sanity = Mathf.Clamp(sanity - drain * D.SanityMul * dt, 0, 100); if (sanity <= 0 && Time.time > nextSelf) { nextSelf = Time.time + 2; me.SelfDamageRpc(6, false); }
+                if (me.LampOn) { battery = Mathf.Max(0, battery - dt / 230); if (battery <= 0) { me.Flash.Value = false; Sfx.Play2D("flashlight_off", .7f); } }
                 if (sanity < 40 && Time.time > nextHalluc) Hallucinate();
             }
             if (Mathf.Abs(me.Sanity.Value - sanity) > 1) me.Sanity.Value = sanity; float low = play ? Mathf.InverseLerp(45, 5, sanity) : 0;
@@ -149,10 +171,14 @@ namespace Backrooms
 
         void View(float dt, float sp)
         {
-            bool on = me.LampOn; float flick = battery < .12f ? (Mathf.PerlinNoise(Time.time * 11, 3) > .38f ? 1 : .15f) : 1; lamp.enabled = on; var c = cam.transform; float hit = Physics.Raycast(c.position, c.forward, out var hh, 14, 1) ? hh.distance : 14; aimDist = Mathf.Lerp(aimDist, hit, dt * 5); lamp.intensity = Mathf.Lerp(9, 170, Mathf.InverseLerp(1, 13, aimDist)) * Mathf.Lerp(.4f, 1, Mathf.Clamp01(battery * 4)) * flick; spill.enabled = on; lamp.transform.position = c.TransformPoint(new Vector3(.15f, -.16f, .58f)); lamp.transform.rotation = Quaternion.Slerp(lamp.transform.rotation, c.rotation * Quaternion.Euler(1.5f, -1.2f, 0), 1 - Mathf.Exp(-dt * 17));
+            bool on = me.LampOn; float flick = battery < .12f ? (Mathf.PerlinNoise(Time.time * 11, 3) > .38f ? 1 : .15f) : 1; lamp.enabled = on; var c = cam.transform; float hit = Physics.Raycast(c.position, c.forward, out var hh, 14, 1) ? hh.distance : 14; aimDist = Mathf.Lerp(aimDist, hit, dt * 5); lamp.intensity = Mathf.Lerp(9, 170, Mathf.InverseLerp(1, 13, aimDist)) * Mathf.Lerp(.4f, 1, Mathf.Clamp01(battery * 4)) * flick; spill.enabled = on; lamp.transform.position = c.TransformPoint(new Vector3(.17f, -.16f, .62f)); lamp.transform.rotation = Quaternion.Slerp(lamp.transform.rotation, c.rotation * Quaternion.Euler(1.5f, -1.2f, 0), 1 - Mathf.Exp(-dt * 17));
             var m = Mouse.current != null && !InputBlocked ? Mouse.current.delta.ReadValue() : Vector2.zero; sway = Vector3.Lerp(sway, new Vector3(Mathf.Clamp(-m.x, -30, 30), Mathf.Clamp(-m.y, -30, 30), 0) * .0009f, dt * 7); float k = Mathf.Clamp01(sp / 3); view.localPosition = sway + new Vector3(Mathf.Cos(bobT) * .009f, Mathf.Sin(bobT * 2) * .007f - Mathf.InverseLerp(4, 5.3f, sp) * .03f, 0) * k; view.localRotation = Quaternion.Euler(-sway.y * 120, sway.x * 120, 0);
-            if (Third) { Vector3 at = c.position + c.forward * Mathf.Max(hit + camDist * .2f, camDist + 1.2f), from = me.Rig.HeadT.position + c.rotation * new Vector3(0, .08f, .36f); lamp.transform.SetPositionAndRotation(from, Quaternion.Slerp(lamp.transform.rotation, Quaternion.LookRotation(at - from), 1 - Mathf.Exp(-dt * 17))); return; }
-            if (itemModel) { itemModel.transform.localPosition = new Vector3(-.23f, -.27f, .46f); itemModel.transform.localRotation = Quaternion.Euler(4, 25, 6); } if (arms) arms.torchOn = on && flick > .5f; if (arms) arms.ViewModel(new Vector3(.2f, -.175f, .36f), itemModel ? new Vector3(-.24f, -.235f, .4f) : new Vector3(-.3f, -.62f, .22f), view);
+            if (Third) { Vector3 aim = c.position + c.forward * Mathf.Max(hit + camDist * .2f, camDist + 1.2f), from = me.Rig.HeadT.position + c.rotation * new Vector3(0, .08f, .36f); lamp.transform.SetPositionAndRotation(from, Quaternion.Slerp(lamp.transform.rotation, Quaternion.LookRotation(aim - from), 1 - Mathf.Exp(-dt * 17))); return; }
+            ShowItem(dt); float up = Mathf.SmoothStep(0, 1, raise), use = 0; if (useT > 0) use = Mathf.Sin(Mathf.Clamp01(1 - useT / (shownItem == ItemType.Flashlight ? .16f : UseTime)) * Mathf.PI);
+            // drinking tips the bottle towards the face, the lamp dips under the thumb, everything else is brought closer
+            var (shift, turn) = shownItem switch { ItemType.Almond => (new Vector3(-.13f, .10f, -.12f), Quaternion.Euler(-62, 0, 0)), ItemType.Glowstick => (new Vector3(-.02f, .10f, -.10f), Quaternion.Euler(-35, 0, 0)), ItemType.Flashlight => (new Vector3(0, -.006f, .004f), Quaternion.Euler(2.5f, 0, 0)), ItemType.Medkit => (new Vector3(-.08f, .05f, -.08f), Quaternion.Euler(-10, 0, 8)), _ => (new Vector3(-.10f, .05f, -.05f), Quaternion.Euler(-15, -20, 0)) };
+            var g = Grip.For(shownItem); if (itemModel) { itemModel.transform.localPosition = new Vector3(.2f, -.25f, .5f) + shift * use + Vector3.down * (1 - up) * .3f; itemModel.transform.localRotation = Quaternion.Slerp(Quaternion.identity, turn, use); if (shownItem == ItemType.Flashlight) Grip.Glow(itemLens, itemGlass, on && flick > .5f); }
+            if (!arms) return; arms.torchOn = on && flick > .5f; var hq = Quaternion.Slerp(Quaternion.identity, turn, use) * Quaternion.Euler((1 - up) * 35, 0, 0) * (g != null ? g.viewRot : Quaternion.Euler(0, -30, 0)); var at = (g?.view ?? new Vector3(.25f, -.3f, .3f)) + shift * use + new Vector3(.05f, -.36f, -.12f) * (1 - up); arms.ViewModel(at - hq * (g?.centre ?? Vector3.zero), hq, view);
         }
 
         static Volume vol; static readonly int V1 = Shader.PropertyToID("_VHS"), V2 = Shader.PropertyToID("_VHS2");

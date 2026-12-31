@@ -3,7 +3,7 @@ using UnityEngine;
 
 namespace Backrooms
 {
-    /// <summary>The two deep levels: Level 3, the Electrical Station (index 4), and Level 5, the Terror Hotel (index 5).</summary>
+    /// <summary>The two deep levels: Level 3, the Electrical Station (index 4), and Level 5, the Terror Hotel (index 6).</summary>
     public static partial class LevelGenerator
     {
         static bool Reserve(int x, int z, int d) => usedWalls.Add(WallKey(x, z, d));

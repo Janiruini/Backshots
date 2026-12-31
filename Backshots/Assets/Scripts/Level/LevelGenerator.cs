@@ -3,7 +3,7 @@ using UnityEngine;
 
 namespace Backrooms
 {
-    /// <summary>Deterministic layouts for the lobby (0), Level 0 (1), Level 1 (2) and Level 2 (3). The deeper levels are in LevelGenerator.Deep.cs.</summary>
+    /// <summary>Deterministic layouts for the lobby (0), Level 0 (1), Level 1 (2) and Level 2 (3). The deeper levels are in LevelGenerator.Deep.cs and LevelGenerator.Studio.cs.</summary>
     public static partial class LevelGenerator
     {
         static System.Random R;
@@ -26,7 +26,8 @@ namespace Backrooms
                 case 2: Habitable(); break;
                 case 3: PipeDreams(); break;
                 case 4: Electrical(); break;
-                case 5: Hotel(); break;
+                case 5: Studio(); break;
+                case 6: Hotel(); break;
                 default: ManilaRoom(); break;
             }
             if (index > 0) Altar(); return L;

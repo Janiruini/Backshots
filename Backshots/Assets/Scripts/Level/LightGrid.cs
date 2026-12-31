@@ -19,25 +19,38 @@ namespace Backrooms
             Bake();
         }
 
+        // ------------------------------------------------------------------ soft shadows of the walls
+        const int Side = 5; const float Spread = .55f;
+        /// <summary>Points spread over an area somewhat larger than the lamp. The bigger the area, the wider light and shadow run into each other behind a wall.</summary>
+        public static Vector2[] Area(LevelData L, Lamp l)
+        {
+            var p = new System.Collections.Generic.List<Vector2>(); float hx = l.size.x * .5f + Spread, hz = l.size.y * .5f + Spread;
+            for (int j = 0; j < Side; j++) for (int i = 0; i < Side; i++)
+            {   // every row is shifted a little, so a wall along the grid does not cut whole rows at once
+                float u = (i + .5f + ((j * 2 % Side) - 2) * .18f) / Side * 2 - 1, v = (j + .5f + ((i * 2 % Side) - 2) * .18f) / Side * 2 - 1; var q = new Vector2(l.pos.x + u * hx, l.pos.z + v * hz); if (!L.Blocked(l.pos.x, l.pos.z, q.x, q.y)) p.Add(q);
+            }
+            if (p.Count == 0) p.Add(new Vector2(l.pos.x, l.pos.z)); return p.ToArray();
+        }
+        /// <summary>Share of the lamp that a point on the floor plan can see.</summary>
+        public static float Seen(LevelData L, Vector2[] area, float x, float z, bool high = false) { int n = 0; foreach (var a in area) if (!L.Blocked(x, z, a.x, a.y, high)) n++; float v = (float)n / area.Length; return v * v * (3 - 2 * v) * .4f + v * .6f; }
+
         void Bake()
         {
-            var lamps = L.lamps.ToArray(); var pillars = L.pillars.ToArray();
+            var lamps = L.lamps.ToArray(); var area = System.Array.ConvertAll(lamps, l => Area(L, l)); var pillars = L.pillars.ToArray();
             Parallel.For(0, h, y =>
             {
                 float pz = (y + .5f) / PPM;
-                foreach (var lamp in lamps)
+                for (int n = 0; n < lamps.Length; n++)
                 {
-                    if (lamp.flicker != 0 && !lamp.emergency) continue; // flickering lamps get realtime lights instead
+                    var lamp = lamps[n]; if (lamp.flicker != 0 && !lamp.emergency) continue; // flickering lamps get realtime lights instead
                     float dz = lamp.pos.z - pz; if (Mathf.Abs(dz) > lamp.radius) continue;
                     float reach = Mathf.Sqrt(lamp.radius * lamp.radius - dz * dz);
                     int x0 = Mathf.Max(0, (int)((lamp.pos.x - reach) * PPM)), x1 = Mathf.Min(w - 1, (int)((lamp.pos.x + reach) * PPM));
-                    float hgt = Mathf.Max(1.2f, lamp.pos.y); float hx = lamp.size.x * .42f, hz = lamp.size.y * .42f;
+                    float hgt = Mathf.Max(1.2f, lamp.pos.y);
                     for (int x = x0; x <= x1; x++)
                     {
                         float px = (x + .5f) / PPM, dx = lamp.pos.x - px, d2 = dx * dx + dz * dz;
-                        float vis = 0;
-                        for (int s = -1; s <= 1; s++) if (!L.Blocked(px, pz, lamp.pos.x + hx * s, lamp.pos.z + hz * s)) vis += 1 / 3f;
-                        if (vis <= 0) continue;
+                        float vis = Seen(L, area[n], px, pz); if (vis <= 0) continue;
                         float fall = 1 - d2 / (lamp.radius * lamp.radius); float q = hgt * hgt / (d2 + hgt * hgt);
                         float e = lamp.intensity * vis * q * Mathf.Sqrt(q) * fall * fall;
                         if (lamp.emergency) emerg[y * w + x] += e; else direct[y * w + x] += e;

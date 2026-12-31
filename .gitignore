@@ -22,3 +22,6 @@ __pycache__/
 __pycache__/
 /ArtSource/*/previews/
 *_BackUpThisFolder_ButDontShipItWithYourGame/
+
+# Obsidian (docs/ can be opened as a vault)
+.obsidian/

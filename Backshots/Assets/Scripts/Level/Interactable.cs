@@ -35,7 +35,7 @@ namespace Backrooms
                 case Kind.Valve: Vis("Valve"); NoCol(); loop = Sfx.Loop("steam_loop", transform, .35f, 14); Glow(new Color(1, .3f, .15f), .7f, 3); break;
                 case Kind.ExitDoor: Vis("HotelDoor"); NoCol(); block = Block(new Vector3(0, 1.1f, .05f), new Vector3(1.2f, 2.2f, .15f)); focusOffset = Vector3.up * 1.1f; break;
                 default: InitDeep(); break;
-                case Kind.LockedDoor: Vis(L.data.index == 5 ? "HotelDoor" : "SteelDoor"); NoCol(); focusOffset = Vector3.up * 1.1f; break;
+                case Kind.LockedDoor: Vis(L.data.index >= 5 ? "HotelDoor" : "SteelDoor"); NoCol(); focusOffset = Vector3.up * 1.1f; break;
                 case Kind.StartDoor: Vis("HotelDoor"); NoCol(); focusOffset = Vector3.up * 1.1f; Glow(new Color(1, .85f, .5f), .6f, 3).transform.localPosition = new Vector3(0, 2.2f, .5f); break;
                 case Kind.Digit: BuildDigit(); break;
                 case Kind.SteamJet: BuildSteam(); break;
@@ -180,7 +180,7 @@ namespace Backrooms
                 case Kind.Keypad: if (d.Step > 0) return null; return d.UsedCount(Kind.Generator) == 0 ? Loc.T("Kein Strom", "No power") : Loc.T("Code eingeben", "Enter code");
                 case Kind.Valve: if (used) return null; hold = 3f; return Loc.T("Ventil zudrehen (laut!)", "Close valve (loud!)");
                 case Kind.LockedDoor: return Loc.T("Verschlossen", "Locked");
-                case Kind.ExitDoor: return used ? null : level.data.index switch { 4 => Loc.T("Magnetschloss unter Strom", "Magnetic lock is live"), 5 => Loc.T("Kalt und verriegelt. Die Kessel sind aus.", "Cold and bolted. The boilers are out."), _ => Loc.T("Hydraulik unter Druck", "Hydraulics under pressure") };
+                case Kind.ExitDoor: return used ? null : level.data.index switch { 4 => Loc.T("Magnetschloss unter Strom", "Magnetic lock is live"), 5 => Loc.T("Drehschluss erst, wenn das Material weg ist.", "Nobody leaves before the footage is gone."), 6 => Loc.T("Kalt und verriegelt. Die Kessel sind aus.", "Cold and bolted. The boilers are out."), _ => Loc.T("Hydraulik unter Druck", "Hydraulics under pressure") };
                 case Kind.StartDoor: return me.IsHost ? Loc.T("Expedition starten", "Start expedition") : Loc.T("Der Host öffnet die Tür", "The host opens this door");
                 case Kind.Note: return Loc.T("Lesen", "Read");
                 case Kind.Altar:

@@ -11,12 +11,12 @@ namespace Backrooms
     [DefaultExecutionOrder(50)] public class BodyRig : MonoBehaviour
     {
         public enum Style { Human, Howler, Stealer, Quadruped, Lizard }
-        public enum Pose : byte { None, Wave, Point, Dance, Sit }
+        public enum Pose : byte { None, Wave, Point, Dance, Sit, Kiss, Kissed }
 
         class Bone { public Transform t; public Quaternion rest; public Vector3 pos, dir, local; public float len; public Quaternion now = Quaternion.identity; }
         readonly Dictionary<string, Bone> b = new();
 
-        public Style style; public Vector3 velocity; public float crouch, pitch, reach, collapse; public bool light, talking; public Pose emote; public float speedScale = 1, lookYaw, turn; public bool holding, torchOn;
+        public Style style; public Vector3 velocity; public float crouch, pitch, reach, collapse; public bool light, talking; public Pose emote; public float speedScale = 1, lookYaw, turn; public bool holding, torchOn; public Transform shoulderCam;
         public event Action<float> Step;       // argument: 0..1 loudness
         public Transform HandR => b.TryGetValue("Hand_R", out var h) ? h.t : null; public Transform HeadT => b.TryGetValue("Head", out var h) ? h.t : null;
         readonly List<string> tents = new(); float phase, blend, cr, lightW, reachW, colW, emoteW, seed; Vector3 vel; Pose lastEmote; float hipH, legLen;
@@ -34,25 +34,19 @@ namespace Backrooms
             Link("Neck", "Head"); if (b.TryGetValue("Hips", out var h)) hipH = h.pos.y; if (b.TryGetValue("UpperLeg_L", out var u) && b.TryGetValue("LowerLeg_L", out var l)) legLen = u.len + l.len;
         }
 
-        // ------------------------------------------------------------------ flashlight: rides on the bones of the right hand
-        public Transform Torch { get; private set; } Material torchLens, torchGlass; Quaternion torchRest, curl, thumbCurl; Vector3 torchAt; bool lensOn = true;
-        const float Diagonal = 46, FingerCurl = 80;
-        /// <summary>Puts a flashlight into the right fist. It lies diagonally across the palm and leaves the hand on the thumb side.</summary>
-        public void GiveTorch()
+        // ------------------------------------------------------------------ the item in the right hand
+        public ItemType Holding { get; private set; } public Transform HeldRoot { get; private set; } public Transform HeldItem { get; private set; } Grip grip; Material lens, glass; bool lensOn; Quaternion heldRot = Quaternion.identity;
+        /// <summary>Puts an item into the right hand. A glove modelled around it takes the place of the open hand of the body, which shrinks away into the cuff.</summary>
+        public void Hold(ItemType t)
         {
-            var pf = GameAssets.Prop("Flashlight"); if (!pf || Torch || !b.TryGetValue("Hand_R", out var h) || !b.TryGetValue("Fingers_R", out var f)) return; Torch = Instantiate(pf, transform).transform; foreach (var c in Torch.GetComponentsInChildren<Collider>()) Destroy(c);
-            foreach (var r in Torch.GetComponentsInChildren<Renderer>()) foreach (var m in r.materials) if (m.name.StartsWith("EmissiveWhite")) torchLens = m; else if (m.name.StartsWith("Glass")) torchGlass = m;
-            Vector3 d = (f.pos - h.pos).normalized, side = Vector3.ProjectOnPlane(Vector3.forward, d).normalized, palm = Vector3.Cross(d, side), fwd = side * Mathf.Cos(Diagonal * Mathf.Deg2Rad) + d * Mathf.Sin(Diagonal * Mathf.Deg2Rad);
-            torchRest = Quaternion.LookRotation(fwd, Vector3.Cross(fwd, -palm)); torchAt = d * .08f + palm * .036f; curl = Quaternion.AngleAxis(FingerCurl, Vector3.Cross(d, palm)); thumbCurl = Quaternion.AngleAxis(34, Vector3.Cross(d, palm)) * Quaternion.AngleAxis(-30, palm);
+            if (t == Holding || !b.TryGetValue("Hand_R", out var h)) return; Holding = t; if (HeldRoot) Destroy(HeldRoot.gameObject); HeldRoot = HeldItem = null; grip = Grip.For(t); lensOn = false; h.t.localScale = grip != null ? Vector3.one * .001f : Vector3.one; if (grip == null) return;
+            HeldRoot = Grip.Build(t, transform, true, out lens, out glass); HeldItem = HeldRoot.Find("Item");
         }
-        /// <summary>Hand rotation that points the flashlight along a direction, both in root space.</summary>
-        Quaternion AimTorch(Vector3 dir, float roll) => Quaternion.LookRotation(dir, Quaternion.AngleAxis(roll, dir) * Vector3.up) * Quaternion.Inverse(torchRest);
-        void Fist(Quaternion hand) { if (!Torch) { Rot("Fingers_R", hand); Rot("Thumb_R", hand); return; } Rot("Fingers_R", hand * curl); Rot("Thumb_R", hand * thumbCurl); }
-        void PlaceTorch()
+        void PlaceHeld()
         {
-            if (!Torch) return; var h = b["Hand_R"]; var q = h.t.rotation * Quaternion.Inverse(h.rest); var r = q * torchRest; Torch.SetPositionAndRotation(h.t.position + q * torchAt + r * new Vector3(0, -.029f, .034f), r); if (lensOn == torchOn) return; lensOn = torchOn; var glow = torchOn ? new Color(9, 8.6f, 7.4f) : new Color(.01f, .01f, .01f); if (torchLens) torchLens.SetColor("_EmissionColor", glow); if (torchGlass) torchGlass.SetColor("_EmissionColor", glow);
+            if (!HeldRoot) return; HeldRoot.SetPositionAndRotation(b["Hand_R"].t.position, transform.rotation * heldRot); if (Holding == ItemType.Flashlight && lensOn != torchOn) Grip.Glow(lens, glass, lensOn = torchOn);
         }
-        public bool TorchLens(out Vector3 p) { p = Torch ? Torch.position + Torch.rotation * new Vector3(0, .029f, .17f) : default; return Torch; }
+        public bool TorchLens(out Vector3 p) { bool ok = Holding == ItemType.Flashlight && HeldItem; p = ok ? Grip.Lens(HeldItem) : default; return ok; }
 
         void Rot(string n, Quaternion d) { if (b.TryGetValue(n, out var x)) { x.now = d; x.t.rotation = transform.rotation * d * x.rest; } }
         Vector3 P(string n) => transform.InverseTransformPoint(b[n].t.position);
@@ -69,13 +63,13 @@ namespace Backrooms
 
         void LateUpdate()
         {
-            if (b.Count == 0) return; if (viewModel) { Arms(); PlaceTorch(); return; } float dt = Time.deltaTime, k = 1 - Mathf.Exp(-dt * 10);
+            if (b.Count == 0) return; if (viewModel) { Arms(); PlaceHeld(); return; } float dt = Time.deltaTime, k = 1 - Mathf.Exp(-dt * 10);
             vel = Vector3.Lerp(vel, velocity, k); float sp = new Vector2(vel.x, vel.z).magnitude / Mathf.Max(.1f, speedScale); blend = Mathf.Lerp(blend, Mathf.Clamp01(sp / .6f), k); cr = Mathf.Lerp(cr, crouch, k);
-            lightW = Mathf.Lerp(lightW, light && emote == Pose.None ? 1 : 0, k); reachW = Mathf.Lerp(reachW, reach, k * .7f); colW = Mathf.MoveTowards(colW, collapse, dt * 2.2f);
+            lightW = Mathf.Lerp(lightW, (light || grip is { carried: false }) && emote == Pose.None ? 1 : 0, k); reachW = Mathf.Lerp(reachW, reach, k * .7f); colW = Mathf.MoveTowards(colW, collapse, dt * 2.2f);
             if (emote != Pose.None) lastEmote = emote; emoteW = Mathf.Lerp(emoteW, emote == Pose.None ? 0 : 1, k);
             float run = Mathf.InverseLerp(3.2f, 5, sp), stride = Mathf.Lerp(.75f, 1.55f, Mathf.InverseLerp(.8f, 5, sp)) * Mathf.Max(.7f, legLen / .85f); if (style == Style.Lizard) { run = Mathf.InverseLerp(3.4f, 6, sp); stride = Mathf.Lerp(.3f, .6f, Mathf.InverseLerp(.8f, 6, sp)); } float old = phase;
             phase = (phase + dt * sp / (stride * 2)) % 1; if (sp > .5f && (int)(old * 2) != (int)(phase * 2)) Step?.Invoke(Mathf.Clamp01(sp / 5));
-            if (style == Style.Lizard) Crawl(run, stride); else if (style == Style.Quadruped) Quad(sp, run, stride); else Biped(sp, run, stride); PlaceTorch();
+            if (style == Style.Lizard) Crawl(run, stride); else if (style == Style.Quadruped) Quad(sp, run, stride); else Biped(sp, run, stride); PlaceHeld();
         }
 
         Vector3 FootPath(float ph, float stride, float lift, float stance, Vector3 dir, out float swing)
@@ -84,25 +78,22 @@ namespace Backrooms
             float s = (ph - stance) / (1 - stance); swing = Mathf.Sin(s * Mathf.PI); return dir * Mathf.Lerp(-stride * .5f, stride * .5f, Mathf.SmoothStep(0, 1, s)) + Vector3.up * (swing * lift);
         }
 
-        bool viewModel; Vector3 vmR, vmL; Transform vmSpace;
-        /// <summary>First-person arms: both hands go to points given in the space of the view.</summary>
-        public void ViewModel(Vector3 right, Vector3 left, Transform space) { viewModel = true; vmR = right; vmL = left; vmSpace = space; }
+        bool viewModel; Vector3 vmR; Quaternion vmQ; Transform vmSpace;
+        /// <summary>First person: only the right arm is there. The wrist goes to a point and rotation given in the space of the view.</summary>
+        public void ViewModel(Vector3 wrist, Quaternion hand, Transform space) { viewModel = true; vmR = wrist; vmQ = hand; vmSpace = space; if (b.TryGetValue("Shoulder_L", out var l)) l.t.localScale = Vector3.one * .001f; }
         void Arms()
         {
-            for (int i = 0; i < 2; i++)
-            {
-                string s = i == 0 ? "_L" : "_R"; float sg = i == 0 ? -1 : 1; if (!b.ContainsKey("UpperArm" + s)) continue; Rot("Shoulder" + s, Quaternion.identity);
-                Limb("UpperArm" + s, "LowerArm" + s, "Hand" + s, transform.InverseTransformPoint(vmSpace.TransformPoint(i == 0 ? vmL : vmR)), new Vector3(sg * .8f, -1, -.2f), Quaternion.identity, i == 1 && Torch ? AimTorch(Quaternion.Euler(-1, -3, 0) * Vector3.forward, -42) : Quaternion.identity); var q = b["Hand" + s].now; if (i == 1) { Fist(q); continue; } Rot("Fingers" + s, q); Rot("Thumb" + s, q);
-            }
+            if (!b.ContainsKey("UpperArm_R")) return; Rot("Shoulder_R", Quaternion.identity); heldRot = Quaternion.Inverse(transform.rotation) * vmSpace.rotation * vmQ;
+            Limb("UpperArm_R", "LowerArm_R", "Hand_R", transform.InverseTransformPoint(vmSpace.TransformPoint(vmR)), new Vector3(.8f, -1, -.2f), Quaternion.identity, Quaternion.identity); var q = b["Hand_R"].now; Rot("Fingers_R", q); Rot("Thumb_R", q);
         }
 
         void Biped(float sp, float run, float stride)
         {
             float t = Time.time + seed; bool how = style == Style.Howler, mon = style != Style.Human; Vector3 dir = sp > .05f ? new Vector3(vel.x, 0, vel.z).normalized : Vector3.forward; float w = blend;
             float wave = phase * Mathf.PI * 2, breath = Mathf.Sin(t * 1.6f);
-            float sit = lastEmote == Pose.Sit ? emoteW : 0, dance = lastEmote == Pose.Dance ? emoteW : 0;
+            float sit = lastEmote == Pose.Sit ? emoteW : 0, dance = lastEmote == Pose.Dance ? emoteW : 0, kiss = lastEmote == Pose.Kiss ? emoteW : 0, kissed = lastEmote == Pose.Kissed ? emoteW : 0;
             float drop = cr * legLen * .42f + sit * hipH * .86f + dance * (.05f + .05f * Mathf.Sin(t * 9)) + run * .05f;
-            float bob = Mathf.Abs(Mathf.Sin(wave)) * (.028f + .03f * run) * w; float lean = (run * 9 + cr * 26 + (how ? 9 + reachW * 14 : 0)) * Mathf.Sign(vel.z + .01f) * (vel.z < -.2f ? -.4f : 1);
+            float bob = Mathf.Abs(Mathf.Sin(wave)) * (.028f + .03f * run) * w; float lean = (run * 9 + cr * 26 + (how ? 9 + reachW * 14 : 0)) * Mathf.Sign(vel.z + .01f) * (vel.z < -.2f ? -.4f : 1) + kiss * 15 - kissed * 11;
             float twist = Mathf.Sin(wave) * (6 + 5 * run) * w; float jitter = mon ? (Mathf.PerlinNoise(t * 7, 0) - .5f) * 5 : 0;
             Quaternion hips = Quaternion.Euler(cr * 10 + colW * 0, -twist * .6f + dance * Mathf.Sin(t * 4.5f) * 14, Mathf.Sin(wave) * 2 * w);
             if (b.TryGetValue("Hips", out var H)) { Rot("Hips", hips); H.t.position = transform.TransformPoint(H.pos + new Vector3(dance * Mathf.Sin(t * 4.5f) * .07f, -drop + bob, -cr * .1f)); }
@@ -120,7 +111,7 @@ namespace Backrooms
                 string s = i == 0 ? "_L" : "_R"; float sg = i == 0 ? -1 : 1; if (!b.TryGetValue("Foot" + s, out var F)) break;
                 Vector3 basePos = new(F.pos.x * (1 + cr * .35f), F.pos.y, F.pos.z); var off = FootPath(phase + i * .5f, stride, .09f + .16f * run, Mathf.Lerp(.6f, .42f, run), dir, out float sw) * w;
                 Vector3 target = basePos + off; Vector3 hint = Vector3.forward + Vector3.right * sg * (.15f + cr * .35f); if (sit > .01f) { target = Vector3.Lerp(target, new Vector3(F.pos.x * 1.2f, F.pos.y + .02f, legLen * .8f), sit); hint += Vector3.up * sit * 2; }
-                if (dance > .01f) target += Vector3.up * dance * Mathf.Max(0, Mathf.Sin(t * 9 + i * Mathf.PI)) * .09f;
+                if (dance > .01f) target += Vector3.up * dance * Mathf.Max(0, Mathf.Sin(t * 9 + i * Mathf.PI)) * .09f; if (kiss > .01f && i == 0) { target += new Vector3(0, .34f, -.36f) * (kiss * legLen); hint += Vector3.down * kiss; }
                 Limb("UpperLeg" + s, "LowerLeg" + s, "Foot" + s, target, hint, hips, Quaternion.Euler(sw * 28 * w * Mathf.Sign(vel.z + .01f) - sit * 25, sg * 7, 0));
             }
             for (int i = 0; i < 2; i++)
@@ -138,11 +129,22 @@ namespace Backrooms
                         case Pose.Wave: if (i == 1) { e = new Vector3(.42f + Mathf.Sin(t * 9) * .2f, .72f, .16f) * len; hint = new Vector3(1, -.6f, 0); } break;
                         case Pose.Point: if (i == 1) e = Quaternion.Euler(pit, 0, 0) * Vector3.forward * len; break;
                         case Pose.Dance: e = new Vector3(sg * .5f, .25f + Mathf.Sin(t * 9 + i * Mathf.PI) * .5f, .35f) * len; hint = new Vector3(sg, -.7f, 0); break;
+                        case Pose.Kiss: e = new Vector3(sg * .34f, -.72f, -.42f) * len; hint = new Vector3(sg, .1f, -.6f); break;
+                        case Pose.Kissed: e = new Vector3(sg * .55f, .12f + Mathf.Sin(t * 22) * .03f, .3f) * len; hint = new Vector3(sg, -.8f, 0); break;
                         case Pose.Sit: e = new Vector3(sg * .15f, -.45f, .72f) * len; hint = new Vector3(sg, -.4f, 0); break;
                     }
                     rest = Vector3.Lerp(rest, e, emoteW);
                 }
-                Limb("UpperArm" + s, "LowerArm" + s, "Hand" + s, sh + rest, hint, cq, Quaternion.identity); var hq = b["Hand" + s].now; if (i == 1) { if (Torch && lightW > .01f) { hq = Quaternion.Slerp(hq, AimTorch(Quaternion.Euler(pitch, 0, 0) * Vector3.forward, 0), lightW); Rot("Hand_R", hq); } Fist(hq); continue; } Rot("Fingers" + s, hq); Rot("Thumb" + s, hq);
+                if (shoulderCam)
+                {   // the camera rests on the right shoulder: one hand on the grip, the other one steadies the lens
+                    if (i == 0) { var on = P("UpperArm_R") + cq * new Vector3(-.045f, .085f, .01f); shoulderCam.SetPositionAndRotation(transform.TransformPoint(on), transform.rotation * Quaternion.Euler(pit * .8f + breath * .5f, 0, 0)); }
+                    rest = transform.InverseTransformPoint(shoulderCam.TransformPoint(i == 1 ? new Vector3(.05f, -.05f, .16f) : new Vector3(-.06f, .06f, .24f))) - sh; hint = new Vector3(sg * .7f, -1, 0);
+                }
+                Limb("UpperArm" + s, "LowerArm" + s, "Hand" + s, sh + rest, hint, cq, Quaternion.identity); var hq = b["Hand" + s].now; if (i == 1 && grip != null)
+                {   // the glove turns with the forearm when the arm hangs, and points the item where the player looks when it is raised
+                    var down = Quaternion.LookRotation(hq * b["LowerArm_R"].dir, Vector3.forward); var up = Holding == ItemType.Flashlight ? Quaternion.Euler(pitch, 0, 0) * grip.viewRot : Quaternion.Euler(pit * .5f, 0, 0) * grip.viewRot; heldRot = Quaternion.Slerp(down, up, lightW);
+                }
+                Rot("Fingers" + s, hq); Rot("Thumb" + s, hq);
             }
             if (colW > .01f && b.TryGetValue("Hips", out H))
             {   // topple the whole pose onto the back

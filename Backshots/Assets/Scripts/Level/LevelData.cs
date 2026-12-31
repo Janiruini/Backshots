@@ -10,7 +10,8 @@ namespace Backrooms
         Almond, Battery, Medkit, Glowstick, Fuse,          // 0-4 match ItemType - 1
         FuseBox, NoClip, Crate, Generator, Keypad, Elevator,
         Valve, ExitDoor, LockedDoor, StartDoor, Digit, SteamJet, Note, Altar,
-        Breaker, Trap, Key, Furnace, Fireplace, BoilerDoor     // Level 3 and Level 5
+        Breaker, Trap, Key, Furnace, Fireplace, BoilerDoor,    // Level 3 and Level 5
+        Reel                                               // Level 4
     }
 
     public struct Lamp
@@ -102,11 +103,12 @@ namespace Backrooms
         }
 
         // ---------- occlusion ----------
-        bool EdgeBlocks(Edge e, float along, bool exitSolid)
+        bool EdgeBlocks(Edge e, float along, bool exitSolid, bool high)
         {
             switch (e)
             {
                 case Edge.Wall: return true;
+                case Edge.Door when high: return true;
                 case Edge.Exit: return exitSolid;
                 case Edge.Door: return Mathf.Abs(along - .5f) * C > DoorWidth * .5f;
                 case Edge.StubLow: return along < .5f;
@@ -115,8 +117,8 @@ namespace Backrooms
             }
         }
 
-        /// <summary>True when a wall lies between two points on the ground plane.</summary>
-        public bool Blocked(float ax, float az, float bx, float bz)
+        /// <summary>True when a wall lies between two points on the ground plane; high = above the door frames, where doorways are wall too.</summary>
+        public bool Blocked(float ax, float az, float bx, float bz, bool high = false)
         {
             ax /= C; az /= C; bx /= C; bz /= C;
             float dx = bx - ax, dz = bz - az;
@@ -125,14 +127,14 @@ namespace Backrooms
             {
                 if (x < 0 || x > W) return true;
                 float z = az + dz * ((x - ax) / dx); int zi = Mathf.FloorToInt(z);
-                if (zi < 0 || zi >= H || EdgeBlocks((Edge)ex[x, zi], z - zi, true)) return true;
+                if (zi < 0 || zi >= H || EdgeBlocks((Edge)ex[x, zi], z - zi, true, high)) return true;
             }
             int z0 = Mathf.FloorToInt(Mathf.Min(az, bz)) + 1, z1 = Mathf.FloorToInt(Mathf.Max(az, bz));
             for (int z = z0; z <= z1; z++)
             {
                 if (z < 0 || z > H) return true;
                 float x = ax + dx * ((z - az) / dz); int xi = Mathf.FloorToInt(x);
-                if (xi < 0 || xi >= W || EdgeBlocks((Edge)ez[xi, z], x - xi, true)) return true;
+                if (xi < 0 || xi >= W || EdgeBlocks((Edge)ez[xi, z], x - xi, true, high)) return true;
             }
             return false;
         }

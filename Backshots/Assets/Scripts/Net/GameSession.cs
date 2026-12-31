@@ -16,7 +16,7 @@ namespace Backrooms
     /// <summary>Starts and ends games: LAN with discovery, direct IP, or a join code over Unity Relay.</summary>
     [DefaultExecutionOrder(-50)] public class GameSession : MonoBehaviour
     {
-        public const int MaxPlayers = 6; public const ushort Port = 7777, BeaconPort = 47791; public const string Version = "5";
+        public const int MaxPlayers = 6; public const ushort Port = 7777, BeaconPort = 47791; public const string Version = "6";
         public static GameSession I { get; private set; } static string carried = ""; public string Status = "", JoinCode = ""; public bool Busy; public event Action Ended;
         public class Found { public string name, ip; public ushort port; public int players; public float seen; } public readonly List<Found> Games = new();
         NetworkManager nm; UnityTransport utp; ISession online; UdpClient beacon, listener; float nextBeacon; bool leaving; ushort port = Port;

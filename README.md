@@ -2,7 +2,7 @@
 
 Koop-Horror in den Backrooms für 1 bis 6 Leute. Unity 6000.7.1f1, URP, Netcode for GameObjects.
 
-Fünf Ebenen, danach seid ihr draußen:
+Sechs Ebenen, danach seid ihr draußen:
 
 | Ebene | Aufgabe | Was dort lebt |
 |---|---|---|
@@ -10,7 +10,8 @@ Fünf Ebenen, danach seid ihr draußen:
 | 1, Habitable Zone | Generator starten, vier Zahlen finden, Code am Aufzug eingeben, durchhalten | Hounds, Skin-Stealer, Smiler bei Stromausfall |
 | 2, Pipe Dreams | Vier Ventile schließen, Dampf ausweichen, zum Ausgang rennen | Hounds, Smiler, Skin-Stealer, Motten |
 | 3, Electrical Station | Drei Hauptschalter umlegen, dann den Boss dreimal unter eine Spule locken und den Hebel ziehen | **Der Kabelmann** (jagt nach Gehör), Smiler, Hounds, Motten |
-| 5, Terror Hotel | Vier Zimmerschlüssel finden, drei Kessel anheizen, raus | **Die Bestie** (weiß immer, wo ihr seid, meidet Kaminfeuer), Smiler |
+| 4, The Video Shoot | Fünf Filmrollen von den Tischen klauen, dann zum Notausgang | **Kameraleute**. Sie tun niemandem weh, aber wer fünf Sekunden im Bild ist, wird vor einen anderen Spieler geschnitten und küsst ihn (kostet 30 Verstand). Allein trifft es die nächste Ledercouch |
+| 5, Terror Hotel | Vier Zimmerschlüssel finden, drei Kessel anheizen, raus | **Die Bestie** (streift durch die Gänge, meidet Kaminfeuer), Smiler |
 
 Die Ebenen werden bei jedem Durchgang neu gewürfelt.
 
@@ -34,14 +35,20 @@ Im Hauptmenü oder in der Lobby (Taste L) wählt jeder seine Figur. Die **Echse*
 - Auf jeder Ebene hängt an einer Wand ein **Rückholknopf**. Seele einlegen, Knopf drücken, und ein toter Spieler steht wieder daneben. Wer eine Seele trägt, sieht, wo der Knopf ist.
 - Ist eine Ebene geschafft, sind auf der nächsten alle wieder dabei. Sind alle gleichzeitig am Boden oder tot, beginnt die Ebene von vorn.
 
+## Monster
+
+Monster laufen Runden durch die Gänge und jagen erst, wenn sie jemanden sehen (Hounds und der Kabelmann auch, wenn sie jemanden hören). Danach kennen sie euren Aufenthaltsort in einem Umkreis von 12 bis 14 Metern auch ohne Sichtkontakt. Außer Sicht schrumpft dieser Umkreis in sechs Sekunden auf die Hälfte. Wer hinauskommt, ist sie los, bis zur nächsten Begegnung. Schleichen hilft, und Hounds bleiben im Strahl der Taschenlampe kurz stehen.
+
 ## Steuerung
 
 | Taste | Aktion |
 |---|---|
 | WASD, Shift, Strg/C, Leertaste | Laufen, Rennen, Schleichen, Springen |
 | E | Benutzen (bei Geräten halten) |
-| F | Taschenlampe |
-| 1-4 / Mausrad, Linksklick oder Q, G | Gegenstand wählen, benutzen, ablegen |
+| 1-4 oder Mausrad | Gegenstand in die Hand nehmen (auch die Taschenlampe) |
+| Linksklick | Gegenstand in der Hand benutzen, Taschenlampe an und aus |
+| Q | Gegenstand in der Hand fallen lassen |
+| Tab | Inventar: anklicken und Q, oder aus dem Fenster ziehen, lässt fallen; auf ein Feld ziehen tauscht |
 | Mausrad-Klick | Stelle für alle markieren |
 | V, T | Sprechen (Monster hören mit), Text-Chat |
 | Im Zuschauerraum: Klick oder A / D | Zu einem anderen Spieler springen |
@@ -60,4 +67,5 @@ Im Hauptmenü oder in der Lobby (Taste L) wählt jeder seine Figur. Die **Echse*
 
 - Menü **Backshots** in Unity: 1. Assets und Szene bauen, 2. Icons, 3. Testbuild, 4. Release-Build. Schritt 1 erzeugt `Assets/Generated` und die Szene neu; Änderungen gehören in `Assets/Editor/GameBuilder.cs`.
 - `ArtSource/` enthält die Skripte, aus denen Modelle, Texturen und Sounds entstanden sind (Blender und Python).
+- Die Hände: `ArtSource/hands/hands.py` in Blender, danach in Unity `GameBuilder.BuildHands()`. Wie ein Gegenstand in der Hand liegt, steht in `Assets/Scripts/Player/Grips.cs`.
 - Netzwerk: siehe [NETWORKING.md](NETWORKING.md). Quellen: siehe [CREDITS.md](CREDITS.md).

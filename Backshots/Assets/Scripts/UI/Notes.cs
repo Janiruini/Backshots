@@ -6,8 +6,8 @@ namespace Backrooms
         public static (string title, string body) Get(int i) => i switch
         {
             0 => (Loc.T("EINWEISUNG", "BRIEFING"), Loc.T(
-                "Ihr seid sechs, der Weg führt nur tiefer. Fünf Ebenen, dann seid ihr draußen.\n\n1. Bleibt zusammen. Allein sinkt euer Verstand doppelt so schnell.\n2. Rennen hört man. Schleichen kaum.\n3. Zählt eure Leute. Wenn einer mehr da ist als vorher: weg.\n4. Mandelwasser hilft gegen das Flüstern.\n\nWer am Boden liegt, hat 50 Sekunden. Holt ihn hoch.",
-                "There are six of you and the way only leads deeper. Five levels, then you are out.\n\n1. Stay together. Alone, your sanity drains twice as fast.\n2. Running is loud. Sneaking barely is.\n3. Count your people. If there is one more than before: leave.\n4. Almond water helps against the whispering.\n\nWhoever goes down has 50 seconds. Pick them up.")),
+                "Ihr seid sechs, der Weg führt nur tiefer. Sechs Ebenen, dann seid ihr draußen.\n\n1. Bleibt zusammen. Allein sinkt euer Verstand doppelt so schnell.\n2. Rennen hört man. Schleichen kaum.\n3. Zählt eure Leute. Wenn einer mehr da ist als vorher: weg.\n4. Mandelwasser hilft gegen das Flüstern.\n\nWer am Boden liegt, hat 50 Sekunden. Holt ihn hoch.",
+                "There are six of you and the way only leads deeper. Six levels, then you are out.\n\n1. Stay together. Alone, your sanity drains twice as fast.\n2. Running is loud. Sneaking barely is.\n3. Count your people. If there is one more than before: leave.\n4. Almond water helps against the whispering.\n\nWhoever goes down has 50 seconds. Pick them up.")),
             1 => (Loc.T("TAG 2?", "DAY 2?"), Loc.T(
                 "Der Teppich ist überall feucht. Das Summen hört nie auf.\n\nIch habe drei Kästen an den Wänden gefunden, in allen fehlt die Sicherung. Als Mia eine eingesetzt hat, wurde irgendwo eine Wand weich. Drei Kästen, dann ist sie dünn genug.",
                 "The carpet is damp everywhere. The humming never stops.\n\nI found three boxes on the walls, each missing its fuse. When Mia put one in, a wall somewhere went soft. Three boxes and it should be thin enough.")),
@@ -50,6 +50,12 @@ namespace Backrooms
             15 => (Loc.T("CHECK-OUT", "CHECK-OUT"), Loc.T(
                 "Drei Kessel, dann springt die letzte Tür auf. Es wird warm, und das macht ihn rasend.\n\nHeizt die Kessel nicht nacheinander an, wenn ihr mehrere seid. Und wenn die Tür offen ist, dreht sich keiner mehr um.",
                 "Three boilers, then the last door springs open. It gets warm, and that drives him mad.\n\nDo not stoke the boilers one by one if there are several of you. And once the door is open, nobody turns around.")),
+            16 => (Loc.T("DREHPLAN", "CALL SHEET"), Loc.T(
+                "Heute: alles. Morgen: alles noch mal.\n\nDas Team filmt jeden, der ins Bild läuft. Nach fünf Sekunden ist die Szene im Kasten, und dann wird geküsst. Wen, entscheidet die Regie.\n\nFünf Filmrollen liegen auf den kleinen Tischen. Ohne Material kein Film, ohne Film geht der Notausgang auf.",
+                "Today: everything. Tomorrow: everything again.\n\nThe crew films whoever walks into the picture. After five seconds the scene is in the can, and then there is kissing. The director decides who.\n\nFive film reels lie on the small tables. No footage, no film. No film, and the emergency exit opens.")),
+            17 => (Loc.T("AN DIE NÄCHSTEN", "TO WHOEVER COMES NEXT"), Loc.T(
+                "Die Kameraleute sehen kaum acht Meter weit, und nur dahin, wo ihre Lampe leuchtet. Geht aus dem Licht, um eine Ecke, hinter eine Couch, dann haben sie euch nach einer Sekunde vergessen.\n\nSie tun euch nichts. Aber ich habe heute dreimal Kevin geküsst und weiß nicht mehr, wie ich heiße.\n\nWarum sind hier so viele Couches?",
+                "The camera people barely see eight metres, and only where their lamp points. Step out of the light, around a corner, behind a couch, and they forget you after a second.\n\nThey do not hurt you. But I kissed Kevin three times today and no longer remember my own name.\n\nWhy are there so many couches in here?")),
             _ => (Loc.T("LETZTE SEITE", "LAST PAGE"), Loc.T(
                 "Ich kann die Tür hören. Dahinter ist es still, richtig still, kein Summen.\n\nWenn du das liest und noch rennen kannst: renn.",
                 "I can hear the door. Behind it, it is quiet. Truly quiet, no humming.\n\nIf you are reading this and can still run: run."))

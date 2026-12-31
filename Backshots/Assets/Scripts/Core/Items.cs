@@ -3,34 +3,37 @@ using Unity.Netcode;
 
 namespace Backrooms
 {
-    public enum ItemType : byte { None, Almond, Battery, Medkit, Glowstick, Fuse, Soul }
+    public enum ItemType : byte { None, Almond, Battery, Medkit, Glowstick, Fuse, Soul, Flashlight }
 
     public static class Items
     {
         public static string Name(ItemType t) => t switch
         {
             ItemType.Almond => Loc.T("Mandelwasser", "Almond Water"), ItemType.Battery => Loc.T("Batterie", "Battery"), ItemType.Medkit => Loc.T("Medkit", "Medkit"),
-            ItemType.Glowstick => Loc.T("Knicklicht", "Glowstick"), ItemType.Fuse => Loc.T("Sicherung", "Fuse"), ItemType.Soul => Loc.T("Zurückholseele", "Lost Soul"), _ => ""
+            ItemType.Glowstick => Loc.T("Knicklicht", "Glowstick"), ItemType.Fuse => Loc.T("Sicherung", "Fuse"), ItemType.Soul => Loc.T("Zurückholseele", "Lost Soul"), ItemType.Flashlight => Loc.T("Taschenlampe", "Flashlight"), _ => ""
         };
         public static string Hint(ItemType t) => t switch
         {
             ItemType.Almond => Loc.T("+45 Verstand, +10 Leben", "+45 sanity, +10 health"), ItemType.Battery => Loc.T("Lampe aufladen", "Recharge flashlight"), ItemType.Medkit => Loc.T("+60 Leben", "+60 health"),
-            ItemType.Glowstick => Loc.T("Werfen: Licht & Ablenkung", "Throw: light & decoy"), ItemType.Fuse => Loc.T("Für einen Sicherungskasten", "Fits a fuse box"), ItemType.Soul => Loc.T("Zum Rückholknopf bringen", "Take it to the bring-back button"), _ => ""
+            ItemType.Glowstick => Loc.T("Werfen: Licht & Ablenkung", "Throw: light & decoy"), ItemType.Fuse => Loc.T("Für einen Sicherungskasten", "Fits a fuse box"), ItemType.Soul => Loc.T("Zum Rückholknopf bringen", "Take it to the bring-back button"), ItemType.Flashlight => Loc.T("An und aus", "On and off"), _ => ""
         };
-        public static string Prop(ItemType t) => t switch { ItemType.Almond => "AlmondWater", ItemType.Battery => "Battery", ItemType.Medkit => "Medkit", ItemType.Glowstick => "Glowstick", ItemType.Soul => "Soul", _ => "Fuse" };
+        /// <summary>Things a left click does something with. Fuses and souls go into a machine with E instead.</summary>
+        public static bool Usable(ItemType t) => t is ItemType.Almond or ItemType.Battery or ItemType.Medkit or ItemType.Glowstick or ItemType.Flashlight;
+        public static string Prop(ItemType t) => t switch { ItemType.Almond => "AlmondWater", ItemType.Battery => "Battery", ItemType.Medkit => "Medkit", ItemType.Glowstick => "Glowstick", ItemType.Soul => "Soul", ItemType.Flashlight => "Flashlight", _ => "Fuse" };
     }
 
     public struct Inventory : INetworkSerializeByMemcpy, IEquatable<Inventory>
     {
-        public const int Size = 4;
-        public byte a, b, c, d;
+        /// <summary>The first slots are the bar at the bottom of the screen (keys 1-4), the rest is the bag.</summary>
+        public const int Size = 8, Hot = 4;
+        ulong v;
         public ItemType this[int i]
         {
-            get => (ItemType)(i switch { 0 => a, 1 => b, 2 => c, _ => d });
-            set { byte v = (byte)value; switch (i) { case 0: a = v; break; case 1: b = v; break; case 2: c = v; break; default: d = v; break; } }
+            get => (ItemType)(v >> (i * 8) & 255);
+            set => v = v & ~(255ul << (i * 8)) | (ulong)value << (i * 8);
         }
         public int Find(ItemType t) { for (int i = 0; i < Size; i++) if (this[i] == t) return i; return -1; }
-        public bool Equals(Inventory o) => a == o.a && b == o.b && c == o.c && d == o.d;
+        public bool Equals(Inventory o) => v == o.v;
     }
 
     public struct Bits256 : INetworkSerializeByMemcpy, IEquatable<Bits256>
