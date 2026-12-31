@@ -1,0 +1,7 @@
+# mp.sh NAME CLIENTS SECONDS LEVEL [extra args for all]: starts host + clients of the dev build, waits, summarises the logs
+cd "/c/Users/jan22/Desktop/backrooms game"; N=$1; C=$2; T=$3; LV=$4; shift 4; D="$(pwd -W)/Captures/$N"; mkdir -p "$D"; PORT=${PORT:-7801}; X="Builds/Dev/Backshots.exe"
+W="-screen-fullscreen 0 -screen-width ${RW:-640} -screen-height ${RH:-360}"; L=""; [ "$LV" != 0 ] && L="-level $LV"
+"$X" $W -autohost -bot -port $PORT -players $((C+1)) $L -botname Host -shots "$D" -quitafter $T -logFile "$D/host.log" "$@" >/dev/null 2>&1 & P=$!
+sleep 3; for i in $(seq 1 $C); do "$X" $W -autojoin 127.0.0.1 -bot -port ${CPORT:-$PORT} -botname Bot$i $( [ $i -le 2 ] && echo -shots "$D" ) -quitafter $((T-4)) -logFile "$D/c$i.log" "$@" >/dev/null 2>&1 & done; wait
+echo "== $N"; for f in host $(seq -f c%g 1 $C); do echo "-- $f: exceptions=$(grep -cE '^[A-Za-z.]*Exception' "$D/$f.log") errors=$(grep -ciE '^(\[Netcode\].*error|error)|Shader error' "$D/$f.log") levels: $(grep -o 'LEVEL [0-9] hash=[0-9A-F]*' "$D/$f.log" | tr '\n' ' ')"; done
+grep -h "TEST" "$D/host.log" | grep -E "PHASE|LIFE|STUCK|UNREACH|USE" | cut -c1-150 | tail -${TAIL:-40}; grep -h "players=" "$D/host.log" | tail -2 | cut -c1-420; for i in $(seq 1 $C); do grep "players=" "$D/c$i.log" | tail -1 | cut -c1-260; grep -c STUCK "$D/c$i.log"; done; grep -hE -A4 '^[A-Za-z.]*Exception' "$D"/*.log | sort | uniq -c | sort -rn | head -14
